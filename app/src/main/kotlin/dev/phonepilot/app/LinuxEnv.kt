@@ -48,10 +48,13 @@ class LinuxEnv(private val context: Context) {
 
     private class Platform(val ubuntu: String, val sha256: String, val npm: String)
 
-    private val platform = when {
-        "arm64-v8a" in Build.SUPPORTED_ABIS -> Platform("arm64", "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2", "linux-arm64")
-        "x86_64" in Build.SUPPORTED_ABIS -> Platform("amd64", "c1e67ef7b17a6300e136118bd1dc04725009cb376c1aad10abcf8cd453628d58", "linux-x64")
-        else -> null
+    // The first match counts: emulators on a PC also list ARM, which they only translate for apps.
+    private val platform = Build.SUPPORTED_ABIS.firstNotNullOfOrNull {
+        when (it) {
+            "arm64-v8a" -> Platform("arm64", "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2", "linux-arm64")
+            "x86_64" -> Platform("amd64", "c1e67ef7b17a6300e136118bd1dc04725009cb376c1aad10abcf8cd453628d58", "linux-x64")
+            else -> null
+        }
     }
 
     /** Installs what is missing, or fetches the newest Claude Code if all is there. */
