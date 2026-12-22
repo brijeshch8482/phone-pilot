@@ -1,0 +1,55 @@
+package dev.phonepilot.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PolicyTest {
+    private val policy = Policy("dev.phonepilot.app")
+    private fun el(label: String, id: String = "") = Element(1, "Button", label, Rect(0, 0, 10, 10), viewId = id, clickable = true)
+    private fun screen(vararg e: Element, pkg: String = "com.whatsapp") = Screen(pkg, "App", 100, 100, e.toList())
+
+    @Test fun blocksSensitiveApps() {
+        listOf("com.phonepe.app", "net.one97.paytm", "com.sbi.lotusintouch", "com.snapwork.hdfc", "com.android.settings",
+            "com.termux", "dev.phonepilot.app", "com.google.android.packageinstaller", "com.google.android.permissioncontroller",
+            "com.bankofbaroda.mconnect", "com.samsung.android.settings").forEach { assertTrue(it, policy.isBlocked(it)) }
+    }
+
+    @Test fun allowsEverydayApps() {
+        listOf("com.whatsapp", "com.google.android.youtube", "com.android.chrome", "com.spotify.music", "com.google.android.apps.maps",
+            "com.sec.android.app.launcher", "com.android.systemui").forEach { assertFalse(it, policy.isBlocked(it)) }
+    }
+
+    @Test fun asksBeforeRiskyTaps() {
+        listOf("Send", "Delete chat", "Buy now", "Voice call", "भेजें", "हटाएं", "Install").forEach {
+            assertTrue(it, policy.tap(screen(), el(it)) is Decision.Ask)
+        }
+        assertTrue(policy.tap(screen(), el("", "app:id/btnSend")) is Decision.Ask)
+        assertTrue(policy.tap(screen(), el("")) is Decision.Ask)
+        assertTrue(policy.tap(screen(), null) is Decision.Ask)
+    }
+
+    @Test fun allowsPlainTaps() {
+        listOf("Search", "Arijit Singh songs", "Home", "Sender info").forEach { assertEquals(it, Decision.Allow, policy.tap(screen(), el(it))) }
+    }
+
+    @Test fun enterAsksUnlessSearching() {
+        val field = Element(1, "EditText", "hi", Rect(0, 0, 1, 1), viewId = "a:id/entry", editable = true, focused = true)
+        assertTrue(policy.enter(screen(field)) is Decision.Ask)
+        assertEquals(Decision.Allow, policy.enter(screen(field.copy(viewId = "a:id/search_src_text"))))
+    }
+
+    @Test fun passwordsAreNeverTyped() =
+        assertTrue(policy.type(screen(), el("").copy(password = true, editable = true), "x") is Decision.Deny)
+
+    @Test fun redactsCodesAndCards() {
+        assertEquals("Your OTP is [hidden code]", Redactor.redact("Your OTP is 482913"))
+        assertEquals("482 913 है आपका ओटीपी".replace("482 913", "[hidden code]"), Redactor.redact("482 913 है आपका ओटीपी"))
+        assertEquals("[hidden number]", Redactor.redact("4111 1111 1111 1111"))
+        assertEquals("Meet at 10:30, 250 people", Redactor.redact("Meet at 10:30, 250 people"))
+        // The code and the word "OTP" can be in separate elements.
+        val out = ScreenFormatter.format(screen(el("Your OTP"), el("482913")))
+        assertFalse(out.contains("482913"))
+    }
+}

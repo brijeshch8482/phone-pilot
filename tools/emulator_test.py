@@ -1,0 +1,161 @@
+"""Drives a debug build on an emulator through the same local API that Claude Code uses.
+
+Needs adb, a running emulator and app-debug.apk already installed.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+PKG = "dev.phonepilot.app"
+PORT = 18765
+SHOTS = os.environ.get("SHOTS", "screenshots")
+
+
+def adb(*args, binary=False):
+    r = subprocess.run(["adb", *args], capture_output=True, timeout=60)
+    return r.stdout if binary else r.stdout.decode(errors="replace").strip()
+
+
+def shot(name):
+    os.makedirs(SHOTS, exist_ok=True)
+    with open(os.path.join(SHOTS, name + ".png"), "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def http(method, path, body=None, timeout=90):
+    r = urllib.request.Request("http://127.0.0.1:%d%s" % (PORT, path), None if body is None else json.dumps(body).encode(), method=method)
+    r.add_header("Authorization", "Bearer " + TOKEN)
+    with urllib.request.urlopen(r, timeout=timeout) as response:
+        raw = response.read()
+        return json.loads(raw) if raw else None
+
+
+def tool(name, **args):
+    result = http("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})["result"]
+    text = result["content"][0]["text"]
+    print("--- %s %s error=%s\n%s" % (name, args, result["isError"], text[:1500]), flush=True)
+    return text, result["isError"]
+
+
+def check(condition, message):
+    if not condition:
+        shot("failure")
+        log = adb("logcat", "-d", "-t", "60", "AndroidRuntime:E", "*:S")
+        print(log)
+        print("::error::%s %s" % (message, log[-800:].replace("\n", "%0A")))
+        sys.exit(1)
+    print("PASS " + message, flush=True)
+
+
+def ref(screen, pattern):
+    m = re.search(r"^\[(\d+)\] (?=.*%s)" % pattern, screen, re.M | re.I)
+    check(m, "found element matching %s" % pattern)
+    return int(m.group(1))
+
+
+def task(prompt=None):
+    extra = ["--es", "prompt", prompt] if prompt else []
+    adb("shell", "am", "broadcast", "-a", PKG + ".DEBUG_TASK", "-n", PKG + "/.DebugTaskReceiver", *extra)
+
+
+def wait_for(probe, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            value = probe()
+            if value:
+                return value
+        except (OSError, urllib.error.URLError):
+            pass
+        time.sleep(1)
+    return None
+
+
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+time.sleep(3)
+shot("1-home-off")
+adb("shell", "settings", "put", "secure", "enabled_accessibility_services", PKG + "/" + PKG + ".PilotService")
+adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+adb("forward", "tcp:%d" % PORT, "tcp:8765")
+
+
+def read_token():
+    prefs = adb("shell", "run-as", PKG, "cat", "shared_prefs/settings.xml")
+    m = re.search(r'name="token">([^<]+)<', prefs)
+    return m and m.group(1)
+
+
+# The token is created on first use, by the first request to the server.
+TOKEN = "none"
+
+
+def server_up():
+    try:
+        http("GET", "/bridge/status?id=x")
+    except urllib.error.HTTPError as e:
+        return e.code == 401
+
+
+check(wait_for(server_up), "service starts and rejects a wrong token")
+TOKEN = wait_for(read_token) or ""
+check(TOKEN, "token is stored")
+
+_, error = tool("get_screen")
+check(error, "tools refuse to run without a task")
+
+http("GET", "/bridge/next?wait=0")
+time.sleep(3)
+shot("2-home-on")
+task("emulator-test")
+running = wait_for(lambda: http("GET", "/bridge/next?wait=5"))
+check(running and running["prompt"] == "emulator-test", "task reaches the bridge")
+
+apps, _ = tool("list_apps")
+check("Clock" in apps and "com.android.settings" not in apps, "apps are listed without blocked ones")
+_, error = tool("open_app", app="com.android.settings")
+check(error, "Settings can't be opened")
+screen, error = tool("press_key", key="home")
+check(not error, "home works")
+
+screen, error = tool("open_app", app="Clock")
+check(not error and "Alarm" in screen, "Clock opens and its screen is read")
+shot("3-task-running")
+screen, error = tool("tap", ref=ref(screen, r'"Alarm'))
+check(not error, "a plain tap works")
+
+answer = {}
+add = ref(screen, r'"Add alarm')
+call = threading.Thread(target=lambda: answer.update(zip(("text", "error"), tool("tap", ref=add))))
+call.start()
+time.sleep(3)
+check(call.is_alive(), "a risky tap waits for approval")
+shot("4-approval")
+width, height = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size")).groups())
+density = int(re.search(r"(\d+)", adb("shell", "wm", "density")).group(1)) / 160
+y = 130
+while call.is_alive() and y < 400:
+    adb("shell", "input", "tap", str(int(width - 65 * density)), str(int(y * density)))
+    y += 12
+    time.sleep(0.4)
+call.join(70)
+check(answer.get("error") is False, "tapping Allow runs the action")
+shot("5-after-approval")
+
+tool("press_key", key="back")
+_, error = tool("scroll", direction="down")
+check(not error, "scroll works")
+
+task()
+time.sleep(1)
+_, error = tool("get_screen")
+check(error, "Stop blocks further actions")
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+time.sleep(2)
+shot("6-history")
+check(PKG not in adb("logcat", "-d", "AndroidRuntime:E", "*:S"), "the app did not crash")

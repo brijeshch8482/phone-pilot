@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Phone Pilot</string>
+    <string name="service_description">Lets Phone Pilot read the screen and tap, type and scroll for you, only while a task you gave is running. The screen text is sent to Claude through your own account in Termux.</string>
+    <string name="input_hint">What should I do?</string>
+    <string name="send">Send</string>
+    <string name="stop">Stop</string>
+    <string name="speak">Speak</string>
+    <string name="back">Back</string>
+    <string name="settings">Settings</string>
+    <string name="cancel">Cancel</string>
+    <string name="turn_on">Turn on</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="control_on">Phone control is on</string>
+    <string name="control_off">Phone control is off</string>
+    <string name="control_error">Phone control could not start. Port 8765 is in use by another app.</string>
+    <string name="claude_on">Claude is connected</string>
+    <string name="claude_off">Claude is not connected</string>
+    <string name="disclosure_title">Turn on phone control</string>
+    <string name="disclosure">Phone Pilot uses the Accessibility permission to read the screen and tap, type and scroll for you. It does this only while a task you gave is running.\n\nDuring a task, text on the screen is sent to Claude. Passwords, card numbers and one-time codes are removed, but this can miss some. Banking and payment apps are blocked.\n\nIn the next screen, choose Phone Pilot and turn it on. If Android says the setting is restricted, open App info for Phone Pilot, tap the menu at the top right, and choose Allow restricted settings.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="setup_title">Connect Claude</string>
+    <string name="setup_1">Install Termux from F-Droid, open it and run this. It installs Ubuntu and Claude Code, so use Wi-Fi.</string>
+    <string name="setup_2">Sign in with your Claude subscription. When done, type /exit.</string>
+    <string name="setup_3">Pair with this app. Paste the pairing code when asked.</string>
+    <string name="setup_4">Start it, and leave Termux open.</string>
+    <string name="copy_code">Copy pairing code</string>
+    <string name="empty">Give a task by typing or speaking. For example: open YouTube and search for Arijit Singh songs.</string>
+    <string name="working">Working…</string>
+    <string name="starting">Starting Claude…</string>
+    <string name="no_speech">No speech recognition app was found</string>
+    <string name="set_confirm">Ask before every tap and text</string>
+    <string name="set_confirm_info">When off, it asks only before risky actions such as send, delete, buy or call.</string>
+    <string name="set_shots">Allow screenshots</string>
+    <string name="set_shots_info">Helps in apps with unreadable screens. Codes and card numbers can\'t be removed from pictures.</string>
+    <string name="set_speak">Speak the result</string>
+    <string name="set_steps">Step limit per task: %1$d</string>
+    <string name="set_blocked">More blocked apps</string>
+    <string name="set_blocked_info">Package names, one per line. Banking, payment, password and settings apps are always blocked.</string>
+    <string name="new_code">Make a new pairing code</string>
+    <string name="new_code_info">The old code stops working. Run phone-pilot pair again in Termux.</string>
+    <string name="clear_log">Clear history</string>
+    <string name="allow">Allow</string>
+    <string name="deny">Don\'t allow</string>
+    <string name="answer">Your answer</string>
+    <string name="skip">Skip</string>
+    <string name="approve_title">Phone Pilot asks for permission</string>
+    <string name="ask_title">Phone Pilot has a question</string>
+</resources>

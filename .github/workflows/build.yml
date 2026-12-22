@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests, lint and APKs
+        run: ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Bridge tests
+        run: FAKE_PHONE_CP=$(./gradlew -q :core:printTestClasspath | tail -1) python3 bridge/test_bridge.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: app/build/outputs/apk/**/*.apk
+
+  emulator:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: adb install apks/debug/app-debug.apk && python3 tools/emulator_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, emulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - uses: actions/download-artifact@v4
+        with: { name: screenshots, path: screenshots }
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv apks/release/app-release.apk phone-pilot.apk
+          gh release create "$GITHUB_REF_NAME" phone-pilot.apk screenshots/*.png --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Phone Pilot $GITHUB_REF_NAME" \
+            --notes "Test build. Install phone-pilot.apk on Android 11 or later, then follow the README. To move from an older test build, uninstall it first: each build is signed with a different key."
