@@ -17,6 +17,11 @@ class DebugTaskReceiver : BroadcastReceiver() {
             "stop" -> app.session.stop()
             "install" -> app.linux.install(app.scope)
             "key" -> app.account.useKey(value)
+            "exec" -> Thread {
+                val f = java.io.File(app.filesDir, "exec.txt").apply { delete() }
+                val (code, out) = app.linux.capture(listOf("/bin/bash", "-c", value), 40)
+                java.io.File(app.filesDir, "exec.tmp").apply { writeText("code $code\n$out") }.renameTo(f)
+            }.start()
             "login" -> app.openLogin()
             "close-login" -> app.closeLogin()
         }

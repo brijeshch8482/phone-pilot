@@ -108,7 +108,6 @@ class LinuxEnv(private val context: Context) {
         state.value = InstallState.Working(R.string.step_check, null)
         val (code, output) = capture(listOf("/$CLAUDE.new", "--version"))
         if (code != 0) {
-            fresh.delete()
             throw IOException("Claude Code does not run on this phone (code $code). ${output.takeLast(300)}")
         }
         if (!fresh.renameTo(claude)) throw IOException("Could not finish the setup")

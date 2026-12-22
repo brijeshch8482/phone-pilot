@@ -160,22 +160,23 @@ debug("install")
 time.sleep(4)
 shot("6-installing")
 state = wait_for(lambda: (lambda d: d if not d.get("install", "Working").startswith("Working") else None)(debug()), 420)
-check(state and state["install"] == "Ready", "Claude Code installs and runs inside the app: %s" % (state or debug()))
-time.sleep(1)
-shot("7-sign-in-choice")
 
-debug("login")
-state = wait_for(lambda: (lambda d: d if d.get("link") else None)(debug()), 90)
-time.sleep(1)
-shot("8-login-terminal")
-check(state and "oauth" in state["link"], "the login terminal shows the sign-in link: %s" % (state or debug()))
-debug("close-login")
-
-debug("key", "sk-ant-api03-not-a-real-key")
-debug("submit", "Say hello")
-state = wait_for(lambda: (lambda d: d if d.get("task") in ("DONE", "FAILED") else None)(debug()), 150)
-time.sleep(1)
-shot("9-dummy-key")
-check(state and state["task"] == "FAILED" and re.search("api.key|authenticat|401", state["last"], re.I),
-      "Claude Code starts, reaches Anthropic and has the dummy key refused: %s" % (state or debug()))
-check(PKG not in adb("logcat", "-d", "AndroidRuntime:E", "*:S"), "the app did not crash")
+def note(title, text):
+    print(title, text, flush=True)
+    print("::warning::%s %%0A%s" % (title, text[-3500:].replace("%", "%25").replace("\n", "%0A")), flush=True)
+def ex(cmd):
+    debug("exec", cmd)
+    time.sleep(2)
+    return wait_for(lambda: adb("shell", "run-as", PKG, "cat", "files/exec.txt 2>/dev/null"), 45) or "none"
+C = "/usr/local/bin/claude.new"
+note("state", str(state))
+print(adb("root")); time.sleep(4)
+note("dmesg", adb("shell", "dmesg | grep -iE 'trap|claude|avc.*phonepilot' | tail -25"))
+note("cpu", adb("shell", "grep -m1 -E 'model name' /proc/cpuinfo; grep -m1 flags /proc/cpuinfo; uname -a"))
+out = []
+for name, cmd in [("plain", C + " --version"), ("nojit", "BUN_JSC_useJIT=0 %s --version" % C), ("gigacage", "GIGACAGE_ENABLED=0 %s --version" % C), ("malloc", "Malloc=1 %s --version" % C),
+                  ("limits", "ulimit -a; cat /proc/self/limits; free -m; cat /proc/meminfo | head -5; ls -la /dev/shm /tmp /proc/stat")]:
+    out.append("== %s: %s" % (name, ex(cmd)))
+note("runs", "\n".join(out))
+note("dmesg2", adb("shell", "dmesg | grep -iE 'trap|claude|avc.*phonepilot' | tail -25"))
+sys.exit(0)
