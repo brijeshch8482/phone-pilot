@@ -168,15 +168,16 @@ def ex(cmd):
     debug("exec", cmd)
     time.sleep(2)
     return wait_for(lambda: adb("shell", "run-as", PKG, "cat", "files/exec.txt 2>/dev/null"), 45) or "none"
-C = "/usr/local/bin/claude.new"
+
 note("state", str(state))
 print(adb("root")); time.sleep(4)
-note("dmesg", adb("shell", "dmesg | grep -iE 'trap|claude|avc.*phonepilot' | tail -25"))
-note("cpu", adb("shell", "grep -m1 -E 'model name' /proc/cpuinfo; grep -m1 flags /proc/cpuinfo; uname -a"))
-out = []
-for name, cmd in [("plain", C + " --version"), ("nojit", "BUN_JSC_useJIT=0 %s --version" % C), ("gigacage", "GIGACAGE_ENABLED=0 %s --version" % C), ("malloc", "Malloc=1 %s --version" % C),
-                  ("limits", "ulimit -a; cat /proc/self/limits; free -m; cat /proc/meminfo | head -5; ls -la /dev/shm /tmp /proc/stat")]:
-    out.append("== %s: %s" % (name, ex(cmd)))
-note("runs", "\n".join(out))
-note("dmesg2", adb("shell", "dmesg | grep -iE 'trap|claude|avc.*phonepilot' | tail -25"))
+R = "/data/data/%s/files/linux/rootfs" % PKG
+N = adb("shell", "dirname $(find /data/app -name libproot.so | head -1)")
+LD = "%s/usr/lib64/ld-linux-x86-64.so.2 --library-path %s/usr/lib/x86_64-linux-gnu" % (R, R)
+note("direct", adb("shell", "ls -la %s/usr/lib64/; %s %s/usr/bin/echo direct-ok; echo rc $?; %s %s/usr/bin/bash -c 'echo bash-ok'; echo rc $?; %s %s/usr/local/bin/claude.new --version; echo rc $?" % (R, LD, R, LD, R, LD, R)) )
+note("dmesg-traps", adb("shell", "dmesg | grep -iE 'traps|invalid opcode' | tail"))
+P = "cd /data/data/%s/files/linux; export PROOT_LOADER=%s/libproot-loader.so PROOT_TMP_DIR=$PWD/tmp HOME=/root PATH=/usr/bin; " % (PKG, N)
+note("root-proot", adb("shell", P + "PROOT_VERBOSE=9 %s/libproot.so -r rootfs -0 -w /root /usr/bin/echo hi 2>&1 | tail -22 | cut -c1-230" % N))
+note("root-proot-noseccomp", adb("shell", P + "PROOT_NO_SECCOMP=1 %s/libproot.so -r rootfs -0 -w /root /usr/bin/echo hi 2>&1 | tail -3 | cut -c1-230" % N))
+note("diag", adb("shell", "%s --list-diagnostics | grep -E 'x86.*(preferred|isa|xsave|cpu_features.basic)|glibc.cpu' | head -40" % LD))
 sys.exit(0)
