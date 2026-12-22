@@ -57,6 +57,7 @@ Limits to know about:
 
 | What you see | What to do |
 |---|---|
+| `CANNOT LINK EXECUTABLE` in Termux | Run `pkg upgrade -y`, then the setup command again |
 | "Claude is not connected" | Open Termux and run `phone-pilot` |
 | "The app rejected this code" | Copy the pairing code again and run `phone-pilot pair` |
 | `Not logged in` or `Invalid API key` | Run `phone-pilot login` |

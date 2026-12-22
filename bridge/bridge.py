@@ -97,8 +97,10 @@ def write_private(path, value):
 
 
 def claude_path():
-    found = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    if not os.access(found, os.X_OK):
+    # Prefer Ubuntu's own copy: Termux's programs are on the PATH here too.
+    own = os.path.expanduser("~/.local/bin/claude")
+    found = own if os.access(own, os.X_OK) else shutil.which("claude")
+    if not found:
         sys.exit("Claude Code is not installed. Run the setup script again.")
     return found
 

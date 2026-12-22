@@ -2,6 +2,8 @@
 # Installs everything Phone Pilot needs inside Termux. Safe to run again.
 set -euo pipefail
 
+# Everything is in a function so that "curl | bash" reads the whole script before running it.
+main() {
 RAW="https://raw.githubusercontent.com/brijeshch8482/phone-pilot/main/bridge"
 
 if [ -z "${PREFIX:-}" ] || ! command -v pkg >/dev/null; then
@@ -11,6 +13,8 @@ fi
 
 echo "[1/4] Updating Termux"
 pkg update -y
+# Upgrade everything first: mixing old and new Termux packages breaks tools such as curl.
+apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
 pkg install -y proot-distro curl
 
 in_ubuntu() { proot-distro login ubuntu -- "$@"; }
@@ -45,3 +49,7 @@ Installed. Next:
   2. phone-pilot pair    Paste the pairing code from the app
   3. phone-pilot         Start, and leave Termux open
 DONE
+}
+
+# The installers must not read the script itself as their input.
+main </dev/null
