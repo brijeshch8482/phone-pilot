@@ -129,6 +129,10 @@ screen, error = tool("tap", ref=ref(screen, r'"Alarm'))
 check(not error, "a plain tap works")
 
 answer = {}
+for _ in range(5):  # The emulator can be slow to draw the tab.
+    if "Add alarm" in screen:
+        break
+    screen, error = tool("wait", seconds=2)
 add = ref(screen, r'"Add alarm')
 call = threading.Thread(target=lambda: answer.update(zip(("text", "error"), tool("tap", ref=add))))
 call.start()
