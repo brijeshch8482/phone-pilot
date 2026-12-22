@@ -82,4 +82,4 @@ To remove everything, uninstall Phone Pilot and Termux.
 FAKE_PHONE_CP=$(./gradlew -q :core:printTestClasspath | tail -1) python3 bridge/test_bridge.py
 ```
 
-Pushing a tag such as `v0.1.1` runs all tests and publishes an APK.
+To publish an APK, open Actions > Build > **Run workflow** on `main`, or push a tag such as `v0.1.1`. All tests run first.

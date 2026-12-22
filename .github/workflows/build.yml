@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch: # The "Run workflow" button: tests, then publishes a release.
 
 permissions:
   contents: read
@@ -55,7 +56,7 @@ jobs:
           path: screenshots
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: [test, emulator]
     runs-on: ubuntu-latest
     permissions:
@@ -68,8 +69,9 @@ jobs:
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('build-{0}', github.run_number) || github.ref_name }}
         run: |
           mv apks/release/app-release.apk phone-pilot.apk
-          gh release create "$GITHUB_REF_NAME" phone-pilot.apk screenshots/*.png --repo "$GITHUB_REPOSITORY" --prerelease \
-            --title "Phone Pilot $GITHUB_REF_NAME" \
+          gh release create "$TAG" phone-pilot.apk screenshots/*.png --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Phone Pilot $TAG" \
             --notes "Test build. Install phone-pilot.apk on Android 11 or later, then follow the README. To move from an older test build, uninstall it first: each build is signed with a different key."
