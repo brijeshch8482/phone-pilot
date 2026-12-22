@@ -19,7 +19,10 @@ class DebugTaskReceiver : BroadcastReceiver() {
             "key" -> app.account.useKey(value)
             "exec" -> Thread {
                 val f = java.io.File(app.filesDir, "exec.txt").apply { delete() }
-                val (code, out) = app.linux.capture(listOf("/bin/bash", "-c", value), 40)
+                val script = String(android.util.Base64.decode(value, 0))
+                val pr = ProcessBuilder("/system/bin/sh", "-c", script).directory(app.filesDir).redirectErrorStream(true).start()
+                val out = pr.inputStream.bufferedReader().readText()
+                val code = pr.waitFor()
                 java.io.File(app.filesDir, "exec.tmp").apply { writeText("code $code\n$out") }.renameTo(f)
             }.start()
             "login" -> app.openLogin()
