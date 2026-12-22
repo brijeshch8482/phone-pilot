@@ -18,10 +18,3 @@ dependencies {
     api(libs.coroutines.core)
     testImplementation(libs.junit)
 }
-
-// Prints the classpath that bridge/test_bridge.py needs to start the simulated phone.
-tasks.register("printTestClasspath") {
-    val classpath = sourceSets["test"].runtimeClasspath
-    dependsOn(classpath)
-    doLast { println(classpath.asPath) }
-}

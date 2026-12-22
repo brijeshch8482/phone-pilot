@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch: # The "Run workflow" button: tests, then publishes a release.
@@ -21,8 +21,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests, lint and APKs
         run: ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleRelease
-      - name: Bridge tests
-        run: FAKE_PHONE_CP=$(./gradlew -q :core:printTestClasspath | tail -1) python3 bridge/test_bridge.py
       - uses: actions/upload-artifact@v4
         with:
           name: apks
@@ -31,7 +29,7 @@ jobs:
   emulator:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -47,6 +45,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disk-size: 6000M
           disable-animations: true
           script: adb install apks/debug/app-debug.apk && python3 tools/emulator_test.py
       - uses: actions/upload-artifact@v4

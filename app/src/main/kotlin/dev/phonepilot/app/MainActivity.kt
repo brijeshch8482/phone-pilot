@@ -9,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,8 +34,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
                 var settings by rememberSaveable { mutableStateOf(false) }
+                val login by pilot.login.collectAsState()
                 BackHandler(settings) { settings = false }
-                if (settings) SettingsScreen(pilot) { settings = false }
+                BackHandler(login != null) { pilot.closeLogin() }
+                val terminal = login
+                if (terminal != null) LoginScreen(pilot, terminal)
+                else if (settings) SettingsScreen(pilot) { settings = false }
                 else HomeScreen(pilot) { settings = true }
             }
         }

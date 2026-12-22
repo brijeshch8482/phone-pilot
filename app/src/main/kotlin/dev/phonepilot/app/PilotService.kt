@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.view.accessibility.AccessibilityEvent
+import dev.phonepilot.core.ClaudeRunner
 import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.PhoneTools
 import dev.phonepilot.core.PilotServer
@@ -27,6 +28,7 @@ class PilotService : AccessibilityService() {
 
     private var scope: CoroutineScope? = null
     private var server: PilotServer? = null
+    private var runner: ClaudeRunner? = null
     private var overlay: Overlay? = null
     private var tts: TextToSpeech? = null
 
@@ -36,13 +38,13 @@ class PilotService : AccessibilityService() {
         val overlay = Overlay(this) { app.session.stop() }.also { this.overlay = it }
         val policy = Policy(packageName, { app.settings.blocked }, { app.settings.confirmEverything })
         val tools = PhoneTools(AndroidPhone(this, app.settings), policy, overlay, app.session)
-        val server = PilotServer(PORT, { app.settings.token }, app.session, tools)
-        try {
-            server.start()
-        } catch (_: IOException) {
+        val token = app.settings.newToken()
+        val server = startServer(PORT, token, tools) ?: startServer(0, token, tools)
+        if (server == null) {
             app.control.value = ControlState.ERROR
             return
         }
+        runner = ClaudeRunner(app.session, app.launcher, { "http://127.0.0.1:${server.boundPort}/mcp" }, { token }).apply { start() }
         this.server = server
         app.control.value = ControlState.ON
 
@@ -60,6 +62,13 @@ class PilotService : AccessibilityService() {
             }
         }
     }
+
+    private fun startServer(port: Int, token: String, tools: PhoneTools) =
+        try {
+            PilotServer(port, { token }, tools).apply { start() }
+        } catch (_: IOException) {
+            null
+        }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastUiChange = SystemClock.uptimeMillis()
@@ -81,10 +90,12 @@ class PilotService : AccessibilityService() {
 
     private fun shutdown() {
         scope?.cancel()
+        runner?.close()
         server?.close()
         overlay?.close()
         tts?.shutdown()
         scope = null
+        runner = null
         server = null
         overlay = null
         tts = null
@@ -101,6 +112,7 @@ class PilotService : AccessibilityService() {
     }
 
     companion object {
+        /** Any free port is used if this one is taken. */
         const val PORT = 8765
     }
 }

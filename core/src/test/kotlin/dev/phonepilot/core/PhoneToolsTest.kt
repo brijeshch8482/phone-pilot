@@ -86,16 +86,16 @@ class PhoneToolsTest {
     }
 
     @Test fun serverRejectsMissingTokenAndBrowsers() {
-        val server = PilotServer(0, { "secret" }, session, tools).apply { start() }
+        val server = PilotServer(0, { "secret" }, tools).apply { start() }
         fun status(vararg headers: Pair<String, String>): Int {
-            val c = URI("http://127.0.0.1:${server.boundPort}/bridge/next?wait=0").toURL().openConnection() as HttpURLConnection
+            val c = URI("http://127.0.0.1:${server.boundPort}/mcp").toURL().openConnection() as HttpURLConnection
             headers.forEach { c.setRequestProperty(it.first, it.second) }
             return c.responseCode
         }
         try {
             assertEquals(401, status())
             assertEquals(401, status("Authorization" to "Bearer wrong"))
-            assertEquals(204, status("Authorization" to "Bearer secret"))
+            assertEquals(405, status("Authorization" to "Bearer secret"))
         } finally { server.close() }
     }
 }

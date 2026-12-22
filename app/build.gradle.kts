@@ -13,9 +13,11 @@ android {
     defaultConfig {
         applicationId = "dev.phonepilot.app"
         minSdk = 30
-        targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Later targets may not run downloaded programs, and Claude Code is one. Termux does the same.
+        targetSdk = 28
+        versionCode = 2
+        versionName = "0.2.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {
         release {
@@ -25,6 +27,9 @@ android {
         }
     }
     buildFeatures { compose = true }
+    // proot must exist as a file on the phone, not only inside the APK.
+    packaging { jniLibs.useLegacyPackaging = true }
+    lint { disable += "ExpiredTargetSdkVersion" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -37,6 +42,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":terminal"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)

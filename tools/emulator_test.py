@@ -1,4 +1,4 @@
-"""Drives a debug build on an emulator through the same local API that Claude Code uses.
+"""Drives a debug build on an emulator: the phone tools, then the built-in Claude Code.
 
 Needs adb, a running emulator and app-debug.apk already installed.
 """
@@ -59,9 +59,12 @@ def ref(screen, pattern):
     return int(m.group(1))
 
 
-def task(prompt=None):
-    extra = ["--es", "prompt", prompt] if prompt else []
-    adb("shell", "am", "broadcast", "-a", PKG + ".DEBUG_TASK", "-n", PKG + "/.DebugTaskReceiver", *extra)
+def debug(do="", value=""):
+    out = adb("shell", "am broadcast -a %s.DEBUG_TASK -n %s/.DebugTaskReceiver --es do '%s' --es value '%s'" % (PKG, PKG, do, value))
+    m = re.search(r'data="(.*)"\s*$', out, re.S)
+    if not m:
+        return {}
+    return json.loads(m.group(1))
 
 
 def wait_for(probe, seconds=30):
@@ -91,13 +94,13 @@ def read_token():
     return m and m.group(1)
 
 
-# The token is created on first use, by the first request to the server.
+# The service makes a new token each time it starts.
 TOKEN = "none"
 
 
 def server_up():
     try:
-        http("GET", "/bridge/status?id=x")
+        http("GET", "/mcp")
     except urllib.error.HTTPError as e:
         return e.code == 401
 
@@ -109,12 +112,8 @@ check(TOKEN, "token is stored")
 _, error = tool("get_screen")
 check(error, "tools refuse to run without a task")
 
-http("GET", "/bridge/next?wait=0")
-time.sleep(3)
 shot("2-home-on")
-task("emulator-test")
-running = wait_for(lambda: http("GET", "/bridge/next?wait=5"))
-check(running and running["prompt"] == "emulator-test", "task reaches the bridge")
+check(debug("hold", "test").get("task") == "RUNNING", "a task starts")
 
 apps, _ = tool("list_apps")
 check("Clock" in apps and "com.android.settings" not in apps, "apps are listed without blocked ones")
@@ -151,11 +150,32 @@ tool("press_key", key="back")
 _, error = tool("scroll", direction="down")
 check(not error, "scroll works")
 
-task()
+debug("stop")
 time.sleep(1)
 _, error = tool("get_screen")
 check(error, "Stop blocks further actions")
 adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-time.sleep(2)
-shot("6-history")
+
+debug("install")
+time.sleep(4)
+shot("6-installing")
+state = wait_for(lambda: (lambda d: d if not d.get("install", "Working").startswith("Working") else None)(debug()), 420)
+check(state and state["install"] == "Ready", "Claude Code installs and runs inside the app: %s" % (state or debug()))
+time.sleep(1)
+shot("7-sign-in-choice")
+
+debug("login")
+state = wait_for(lambda: (lambda d: d if d.get("link") else None)(debug()), 90)
+time.sleep(1)
+shot("8-login-terminal")
+check(state and "oauth" in state["link"], "the login terminal shows the sign-in link: %s" % (state or debug()))
+debug("close-login")
+
+debug("key", "sk-ant-api03-not-a-real-key")
+debug("submit", "Say hello")
+state = wait_for(lambda: (lambda d: d if d.get("task") in ("DONE", "FAILED") else None)(debug()), 150)
+time.sleep(1)
+shot("9-dummy-key")
+check(state and state["task"] == "FAILED" and re.search("api.key|authenticat|401", state["last"], re.I),
+      "Claude Code starts, reaches Anthropic and has the dummy key refused: %s" % (state or debug()))
 check(PKG not in adb("logcat", "-d", "AndroidRuntime:E", "*:S"), "the app did not crash")

@@ -2,32 +2,22 @@
 
 An Android app that does tasks on your phone when you type or speak them, in Hindi or English. For example: *"YouTube खोलो और अरिजीत के गाने सर्च करो"*.
 
-It runs on the phone alone, with no computer and no API key. Claude Code runs in Termux with your own Claude subscription.
+It runs on the phone alone, with no computer. Claude Code runs inside the app, with your own Claude subscription or an API key.
 
-```
-Phone Pilot app  <-- 127.0.0.1 -->  bridge.py + Claude Code (Termux)  <-->  Claude
- reads the screen, taps, asks you     decides the next step
-```
-
-This is an early version for personal testing.
+This is a personal project and an early version. It is not meant for the Play Store.
 
 ## Setup
 
-You need Android 11 or later, about 3 GB of free space, and Wi-Fi.
+You need a 64-bit phone with Android 11 or later, 1 GB of free space and Wi-Fi.
 
-1. **Install the app.** On the phone, download `phone-pilot.apk` from [Releases](../../releases) and open it.
-2. **Turn on phone control.** In the app, tap **Turn on** and enable Phone Pilot under Accessibility. If Android says the setting is restricted, open Settings > Apps > Phone Pilot, tap the menu at the top right, choose **Allow restricted settings**, and try again.
-3. **Install Termux** from [F-Droid](https://f-droid.org/packages/com.termux/), not the Play Store. Open it and run:
-   ```
-   curl -fsSL https://raw.githubusercontent.com/brijeshch8482/phone-pilot/main/bridge/setup.sh | bash
-   ```
-4. **Sign in.** Run `phone-pilot login`, sign in with your Claude account, then type `/exit`.
-5. **Pair.** In the app, tap **Copy pairing code**. In Termux run `phone-pilot pair`, paste the code and press Enter.
-6. **Start.** Run `phone-pilot` and leave Termux open. The app shows "Claude is connected".
+1. **Install the app.** Download the APK from [Releases](../../releases) on the phone and open it. Android may warn that it was made for an older version of Android; that is expected (see [Code](#code)).
+2. **Turn on phone control.** Tap **Turn on** and enable Phone Pilot under Accessibility. If Android says the setting is restricted, open Settings > Apps > Phone Pilot, tap the menu at the top right, choose **Allow restricted settings**, and try again.
+3. **Install Claude.** Tap **Install** and keep the app open. It downloads about 200 MB.
+4. **Sign in.** Tap **Sign in with subscription**. A terminal opens: tap **Open sign-in page**, sign in, and if the page shows a code, copy it and tap **Paste code**. The terminal closes by itself. Or choose **Use an API key**.
 
-Set the battery setting to **Unrestricted** for both Termux and Phone Pilot. Otherwise Android may close them.
+To switch account, use an API key, pick a model or update Claude Code, open **Settings** in the app.
 
-For quicker replies, start with `phone-pilot --model haiku` or `--model sonnet`.
+Set the app's battery setting to **Unrestricted**. Otherwise Android may close it.
 
 ### First tests
 
@@ -41,45 +31,47 @@ These rules are enforced by the app, so text on a screen can't switch them off.
 
 - Phone tools work only while a task you gave is running. A **Stop** button stays on screen.
 - It asks before tapping things like send, delete, buy, call or install, and before tapping unnamed buttons. No answer in 60 seconds means no.
-- Known banking, payment, password-manager and settings apps, the Play Store and Termux are blocked. Add others under Settings.
+- Known banking, payment, password-manager and settings apps, the Play Store and terminal apps are blocked. Add others under Settings.
 - Password fields, card numbers and one-time codes are removed before screen text is sent.
 - Claude gets the phone tools only: no shell, files or web access.
-- The local server listens on this phone only and needs the pairing code.
+- The local server listens on this phone only and needs a secret that changes each time it starts.
+- An API key is stored encrypted. A subscription sign-in is stored by Claude Code in the app's private folder.
 
 Limits to know about:
 
 - Risky buttons and private data are found by matching words and patterns, so some can be missed. Watch it work, and add any bank app that isn't blocked.
 - Text on your screen during a task is sent to Claude.
-- Each task counts against your Claude plan.
+- Each task counts against your Claude plan, or is billed to your API key.
 - Signing in with your subscription is for your own use. To give the app to others, switch to the Claude API.
 
 ## Problems
 
 | What you see | What to do |
 |---|---|
-| `CANNOT LINK EXECUTABLE` in Termux | Run `pkg upgrade -y`, then the setup command again |
-| "Claude is not connected" | Open Termux and run `phone-pilot` |
-| "The app rejected this code" | Copy the pairing code again and run `phone-pilot pair` |
-| `Not logged in` or `Invalid API key` | Run `phone-pilot login` |
-| Termux closes by itself | Set its battery setting to Unrestricted |
-| Phone control turns itself off | Do the same for Phone Pilot, and lock it in the recent apps list |
+| The install stops | Tap **Try again**. It continues where it stopped |
+| "Claude Code does not run on this phone" | Copy the message into an issue, with your phone model and Android version |
+| "Claude is signed out" | Settings > **Sign in with subscription** |
+| Phone control turns itself off | Set the battery setting to Unrestricted, and lock the app in the recent apps list |
 | An app's screen can't be read | Allow screenshots in Phone Pilot's settings |
 
-To remove everything, uninstall Phone Pilot and Termux.
+To remove everything, uninstall the app.
 
 ## Code
 
 | Folder | What it is |
 |---|---|
-| `core/` | Safety rules, phone tools, task state and the local server. Plain Kotlin with unit tests |
-| `app/` | The Android app: accessibility service, overlay and screens |
-| `bridge/` | Termux setup script and the script that runs Claude Code |
-| `tools/` | Emulator test |
+| `core/` | Safety rules, phone tools, local server and the part that runs Claude Code. Plain Kotlin with unit tests |
+| `app/` | The Android app: accessibility service, overlay, installer, sign-in and screens |
+| `terminal/` | Terminal view from Termux (Apache 2.0) |
+| `tools/` | Native build script and emulator test |
+
+The app downloads Ubuntu Base from ubuntu.com and Claude Code from npm, checks their hashes, and runs Claude Code with [proot](https://github.com/termux/proot). Android lets only apps that target Android 9 or older run downloaded programs, so `targetSdk` is 28.
+
+`app/src/main/jniLibs` holds the output of `tools/build-native.sh`: proot (GPL-2.0) with talloc (LGPL-3.0), and the terminal's helper library. The script names the exact sources.
 
 ```
 ./gradlew :core:test :app:assembleDebug
 ./gradlew -PcoreOnly :core:test    # without the Android SDK
-FAKE_PHONE_CP=$(./gradlew -q :core:printTestClasspath | tail -1) python3 bridge/test_bridge.py
 ```
 
 To publish an APK, open Actions > Build > **Run workflow** on `main`, or push a tag such as `v0.1.1`. All tests run first.

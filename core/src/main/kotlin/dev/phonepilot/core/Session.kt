@@ -18,7 +18,6 @@ data class Task(val id: String, val prompt: String, val state: TaskState, val st
 data class SessionState(
     val task: Task? = null,
     val log: List<LogEntry> = emptyList(),
-    val bridgeSeenAt: Long = 0,
 )
 
 /** Holds the single current task. Phone tools only work while a task is running. */
@@ -46,7 +45,6 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
 
     /** Waits up to [timeoutMs] for a queued task and marks it running. */
     fun take(timeoutMs: Long): Task? = synchronized(lock) {
-        touchBridge()
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         while (_state.value.task?.state != TaskState.QUEUED) {
             val left = (deadline - System.nanoTime()) / 1_000_000
@@ -55,14 +53,11 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
         }
         val running = _state.value.task!!.copy(state = TaskState.RUNNING)
         _state.update { it.copy(task = running) }
-        touchBridge()
         running
     }
 
-    fun isRunning(id: String): Boolean {
-        touchBridge()
-        return _state.value.task?.let { it.id == id && it.state == TaskState.RUNNING } == true
-    }
+    fun isRunning(id: String) =
+        _state.value.task?.let { it.id == id && it.state == TaskState.RUNNING } == true
 
     fun isRunning() = _state.value.task?.state == TaskState.RUNNING
 
@@ -92,6 +87,4 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
     fun clearLog() = _state.update { it.copy(log = emptyList()) }
 
     private fun finish(state: TaskState) = _state.update { it.copy(task = it.task?.copy(state = state)) }
-
-    private fun touchBridge() = _state.update { it.copy(bridgeSeenAt = clock()) }
 }

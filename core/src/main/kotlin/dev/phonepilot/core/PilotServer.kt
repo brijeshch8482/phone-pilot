@@ -23,13 +23,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * HTTP server on 127.0.0.1 only. `/mcp` is a Model Context Protocol endpoint for
- * Claude Code; `/bridge` hands tasks to the script in Termux. Other apps on the
- * phone can reach localhost, so every request needs the pairing token.
+ * Claude Code. Other apps on the phone can reach localhost, so every request
+ * needs the secret token.
  */
 class PilotServer(
     private val port: Int,
     private val token: () -> String,
-    private val session: Session,
     private val tools: PhoneTools,
 ) {
     private var socket: ServerSocket? = null
@@ -60,7 +59,7 @@ class PilotServer(
         workers.shutdownNow()
     }
 
-    private class Request(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String)
+    private class Request(val method: String, val path: String, val headers: Map<String, String>, val body: String)
     private class Response(val status: Int, val json: JsonElement? = null)
 
     private fun serve(client: Socket) {
@@ -99,9 +98,7 @@ class PilotServer(
             if (n < 0) return null
             read += n
         }
-        val query = start[1].substringAfter('?', "").split('&').filter { '=' in it }
-            .associate { it.substringBefore('=') to it.substringAfter('=') }
-        return Request(start[0], start[1].substringBefore('?'), query, headers, String(body))
+        return Request(start[0], start[1].substringBefore('?'), headers, String(body))
     }
 
     private fun readLine(input: InputStream): String? {
@@ -126,21 +123,6 @@ class PilotServer(
     private fun route(r: Request): Response {
         if (!authorized(r.headers)) return Response(401)
         return when (r.method to r.path) {
-            "GET" to "/bridge/next" -> {
-                val seconds = (r.query["wait"]?.toLongOrNull() ?: 25).coerceIn(0, 30)
-                val task = session.take(seconds * 1000) ?: return Response(204)
-                Response(200, buildJsonObject {
-                    put("id", JsonPrimitive(task.id))
-                    put("prompt", JsonPrimitive(task.prompt))
-                })
-            }
-            "GET" to "/bridge/status" ->
-                Response(200, buildJsonObject { put("running", JsonPrimitive(session.isRunning(r.query["id"].orEmpty()))) })
-            "POST" to "/bridge/event" -> {
-                val e = parse(r.body)
-                val ok = session.event(e.text("id"), e.text("type"), e.text("text"))
-                Response(if (ok) 200 else 409, JsonObject(emptyMap()))
-            }
             "POST" to "/mcp" -> mcp(parse(r.body))
             "GET" to "/mcp", "DELETE" to "/mcp" -> Response(405)
             else -> Response(404)
@@ -161,7 +143,7 @@ class PilotServer(
                 put("capabilities", buildJsonObject { put("tools", JsonObject(emptyMap())) })
                 put("serverInfo", buildJsonObject {
                     put("name", JsonPrimitive("phone-pilot"))
-                    put("version", JsonPrimitive("0.1.0"))
+                    put("version", JsonPrimitive("0.2.0"))
                 })
             }
             "ping" -> JsonObject(emptyMap())
@@ -201,7 +183,7 @@ class PilotServer(
     private companion object {
         const val MAX_BODY = 1_000_000
         val protocols = listOf("2025-06-18", "2025-03-26", "2024-11-05")
-        val reasons = mapOf(200 to "OK", 202 to "Accepted", 204 to "No Content", 400 to "Bad Request", 401 to "Unauthorized",
-            404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict")
+        val reasons = mapOf(200 to "OK", 202 to "Accepted", 400 to "Bad Request", 401 to "Unauthorized",
+            404 to "Not Found", 405 to "Method Not Allowed")
     }
 }

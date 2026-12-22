@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Phone Pilot</string>
-    <string name="service_description">Lets Phone Pilot read the screen and tap, type and scroll for you, only while a task you gave is running. The screen text is sent to Claude through your own account in Termux.</string>
     <string name="input_hint">What should I do?</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>
@@ -10,22 +9,11 @@
     <string name="settings">Settings</string>
     <string name="cancel">Cancel</string>
     <string name="turn_on">Turn on</string>
-    <string name="copy">Copy</string>
-    <string name="copied">Copied</string>
     <string name="control_on">Phone control is on</string>
     <string name="control_off">Phone control is off</string>
-    <string name="control_error">Phone control could not start. Port 8765 is in use by another app.</string>
-    <string name="claude_on">Claude is connected</string>
-    <string name="claude_off">Claude is not connected</string>
     <string name="disclosure_title">Turn on phone control</string>
     <string name="disclosure">Phone Pilot uses the Accessibility permission to read the screen and tap, type and scroll for you. It does this only while a task you gave is running.\n\nDuring a task, text on the screen is sent to Claude. Passwords, card numbers and one-time codes are removed, but this can miss some. Banking and payment apps are blocked.\n\nIn the next screen, choose Phone Pilot and turn it on. If Android says the setting is restricted, open App info for Phone Pilot, tap the menu at the top right, and choose Allow restricted settings.</string>
     <string name="open_settings">Open settings</string>
-    <string name="setup_title">Connect Claude</string>
-    <string name="setup_1">Install Termux from F-Droid, open it and run this. It installs Ubuntu and Claude Code, so use Wi-Fi.</string>
-    <string name="setup_2">Sign in with your Claude subscription. When done, type /exit.</string>
-    <string name="setup_3">Pair with this app. Paste the pairing code when asked.</string>
-    <string name="setup_4">Start it, and leave Termux open.</string>
-    <string name="copy_code">Copy pairing code</string>
     <string name="empty">Give a task by typing or speaking. For example: open YouTube and search for Arijit Singh songs.</string>
     <string name="working">Working…</string>
     <string name="starting">Starting Claude…</string>
@@ -38,8 +26,6 @@
     <string name="set_steps">Step limit per task: %1$d</string>
     <string name="set_blocked">More blocked apps</string>
     <string name="set_blocked_info">Package names, one per line. Banking, payment, password and settings apps are always blocked.</string>
-    <string name="new_code">Make a new pairing code</string>
-    <string name="new_code_info">The old code stops working. Run phone-pilot pair again in Termux.</string>
     <string name="clear_log">Clear history</string>
     <string name="allow">Allow</string>
     <string name="deny">Don\'t allow</string>
@@ -47,4 +33,38 @@
     <string name="skip">Skip</string>
     <string name="approve_title">Phone Pilot asks for permission</string>
     <string name="ask_title">Phone Pilot has a question</string>
+    <string name="control_error">Phone control could not start. Turn it off and on again.</string>
+    <string name="service_description">Lets Phone Pilot read the screen and tap, type and scroll for you, only while a task you gave is running. The screen text is sent to Claude through your own account.</string>
+    <string name="claude_on">Claude is ready</string>
+    <string name="claude_off">Claude is not set up</string>
+    <string name="setup_title">Set up Claude</string>
+    <string name="install_info">Downloads Claude Code and a small Linux system, about 200 MB. It needs 1 GB free during setup and uses about 500 MB after. Use Wi-Fi and keep the app open.</string>
+    <string name="install">Install</string>
+    <string name="retry">Try again</string>
+    <string name="step_linux">Downloading Linux</string>
+    <string name="step_claude">Downloading Claude Code</string>
+    <string name="step_unpack">Unpacking</string>
+    <string name="step_check">Checking that it runs</string>
+    <string name="signin_info">Choose how Claude should work. You can change this later in Settings.</string>
+    <string name="signin_subscription">Sign in with subscription</string>
+    <string name="use_key">Use an API key</string>
+    <string name="key_info">Pay per use from your Claude Console account. The key is stored encrypted on this phone.</string>
+    <string name="key_label" translatable="false">API key</string>
+    <string name="save">Save</string>
+    <string name="login_title">Sign in to Claude</string>
+    <string name="login_help">Tap Open sign-in page and sign in. If the page shows a code, copy it, come back and tap Paste code.</string>
+    <string name="open_signin">Open sign-in page</string>
+    <string name="paste_code">Paste code</string>
+    <string name="login_checking">Checking…</string>
+    <string name="login_failed">Sign-in did not finish.</string>
+    <string name="no_browser">No browser was found</string>
+    <string name="account">Claude account</string>
+    <string name="account_none">Not signed in</string>
+    <string name="account_subscription">Using your subscription</string>
+    <string name="account_key">Using an API key</string>
+    <string name="switch_subscription">Switch subscription account</string>
+    <string name="sign_out">Sign out</string>
+    <string name="update_claude">Update Claude Code</string>
+    <string name="model">Model</string>
+    <string name="model_default">Default</string>
 </resources>

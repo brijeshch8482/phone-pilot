@@ -42,24 +42,3 @@ class FakePrompter(var approve: Boolean = false, var answer: String? = null) : P
     override fun approve(question: String): Boolean { asked += question; onAsk(); return approve }
     override fun ask(question: String): String? { asked += question; return answer }
 }
-
-/** Prints READY, submits each stdin line as a task ("!stop" stops), and prints log lines. */
-fun main() {
-    val session = Session()
-    val phone = FakePhone()
-    val tools = PhoneTools(phone, Policy("dev.phonepilot.app"), FakePrompter(), session)
-    val server = PilotServer(System.getProperty("port")?.toInt() ?: 8765, { "test-token" }, session, tools)
-    server.start()
-    println("READY")
-    Thread {
-        var seen = 0
-        while (true) {
-            val log = session.state.value.log
-            while (seen < log.size) { println("${log[seen].kind}|${log[seen].text.replace('\n', ' ')}"); seen++ }
-            System.out.flush()
-            Thread.sleep(50)
-        }
-    }.apply { isDaemon = true }.start()
-    generateSequence(::readLine).forEach { if (it == "!stop") session.stop() else println("SUBMIT|${session.submit(it)}") }
-    server.close()
-}

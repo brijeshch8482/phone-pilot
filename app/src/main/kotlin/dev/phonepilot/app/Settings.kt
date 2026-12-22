@@ -8,11 +8,7 @@ import java.security.SecureRandom
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** Shared secret between this app and the Termux bridge. */
-    val token: String
-        @Synchronized get() = prefs.getString("token", null) ?: newToken()
-
-    @Synchronized
+    /** Secret that Claude must send to use the phone tools. */
     fun newToken(): String {
         val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
         val token = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -39,6 +35,20 @@ class Settings(context: Context) {
     var blockedText: String
         get() = prefs.getString("blocked", "").orEmpty()
         set(v) = prefs.edit { putString("blocked", v) }
+
+    /** Empty for the account's default. */
+    var model: String
+        get() = prefs.getString("model", "").orEmpty()
+        set(v) = prefs.edit { putString("model", v) }
+
+    var account: AccountType
+        get() = AccountType.entries.firstOrNull { it.name == prefs.getString("account", null) } ?: AccountType.NONE
+        set(v) = prefs.edit { putString("account", v.name) }
+
+    /** The API key, already encrypted by [Account]. */
+    var sealedKey: String?
+        get() = prefs.getString("key", null)
+        set(v) = prefs.edit { putString("key", v) }
 
     val blocked get() = blockedText.lines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
 }
