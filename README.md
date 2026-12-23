@@ -4,7 +4,9 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.5.1, an early personal project. It is not intended for the Play Store.
+> **Status:** version 0.5.1, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+>
+> Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
 | Setup | Home | Settings |
 |---|---|---|
@@ -20,6 +22,7 @@ It runs entirely on the phone, without a computer. The reasoning is done by Clau
 - [Troubleshooting](#troubleshooting)
 - [Architecture](#architecture)
 - [Development](#development)
+- [License](#license)
 
 ## Features
 
@@ -115,7 +118,7 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 - Anyone nearby can give a command, or answer a question, while the app is listening.
 - Continuous listening uses more battery, and speech that turns out not to be a command still counts against your plan.
 - Automated tests cover setup, phone control, approvals and voice mode with simulated speech. A complete task with a ChatGPT account and recognition of real speech have not been confirmed on a physical phone.
-- Subscription sign-in is for your own use. To offer the app to others, use an API instead.
+- Anthropic [does not permit](https://code.claude.com/docs/en/legal-and-compliance) third-party apps to offer Claude subscription sign-in to their users. If you did not build this app for yourself, use a Claude API key. Check the terms of the service you choose before you sign in.
 
 ## Troubleshooting
 
@@ -170,12 +173,24 @@ GitHub Actions runs the unit tests and lint on every push, builds the APKs and t
 
 To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.5.1`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
+## License
+
+Phone Pilot is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). In short:
+
+- **You may** use, study, change and share it for personal and other noncommercial purposes.
+- **You may not** sell it, or use it or a modified version for any commercial purpose.
+- **If you share it**, include the license and its copyright notice.
+
+The license text is what counts; this summary does not replace it. Because commercial use is restricted, the project is source-available rather than open source as the Open Source Initiative defines it.
+
 ### Third-party components
+
+These parts keep their own licenses, and the restriction above does not apply to them.
 
 | Component | License |
 |---|---|
-| Termux terminal view | Apache 2.0 |
-| proot | GPL 2.0 |
-| talloc | LGPL 3.0 |
+| Termux terminal view, in `terminal/` | [Apache 2.0](licenses/Apache-2.0.txt) |
+| proot | [GPL 2.0](licenses/GPL-2.0.txt) |
+| talloc | [LGPL 3.0](licenses/LGPL-3.0.txt), which builds on [GPL 3.0](licenses/GPL-3.0.txt) |
 
 The compiled proot, talloc and terminal helper libraries are in `app/src/main/jniLibs`. `tools/build-native.sh` builds them and names the exact sources.
