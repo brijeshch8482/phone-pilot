@@ -102,7 +102,7 @@
     <string name="model_info">Fast is best for phone tasks. Bigger models are slower and use more of your plan.</string>
     <string name="set_name">Only when I say \"Pilot\"</string>
     <string name="set_name_info">In voice mode, only commands that start with the name count, such as \"Pilot, open YouTube\". When off, it works out by itself whether you are talking to it.</string>
-    <string name="voice_answer">Tap your answer on the screen</string>
+    <string name="voice_yes_no">Say yes or no</string>
     <string name="do_tap">Tapping “%1$s”</string>
     <string name="do_tap_unnamed">Tapping</string>
     <string name="do_type">Typing “%1$s”</string>

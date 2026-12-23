@@ -100,7 +100,7 @@
     <string name="model_info">फ़ोन के कामों के लिए \"तेज़\" सबसे अच्छा है। बड़े मॉडल धीमे हैं और आपकी लिमिट ज़्यादा खर्च करते हैं।</string>
     <string name="set_name">सिर्फ़ \"पायलट\" कहने पर</string>
     <string name="set_name_info">वॉइस मोड में सिर्फ़ वही कमांड मानी जाएगी जो नाम से शुरू हो, जैसे \"पायलट, YouTube खोलो\"। बंद हो तो ऐप खुद समझता है कि आप उससे बोल रहे हैं या नहीं।</string>
-    <string name="voice_answer">स्क्रीन पर जवाब दबाएँ</string>
+    <string name="voice_yes_no">हाँ या नहीं बोलें</string>
     <string name="do_tap">“%1$s” दबा रहा हूँ</string>
     <string name="do_tap_unnamed">दबा रहा हूँ</string>
     <string name="do_type">“%1$s” लिख रहा हूँ</string>

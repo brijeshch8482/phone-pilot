@@ -4,7 +4,7 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.6.0, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+> **Status:** version 0.6.1, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
 >
 > Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
@@ -78,7 +78,7 @@ Tap **Start voice mode**. The app moves to the background and a floating button 
 
 The button can be dragged anywhere. The cross ends voice mode, stops the task and closes the app.
 
-**Approvals.** The app reads out what it is about to do, including the message and the recipient when it can identify them. If your answer is unclear it asks again, up to three times, and then waits for a tap. No answer within 90 seconds counts as no.
+**Approvals.** The app reads out what it is about to do, including the message and the recipient when it can identify them. In voice mode it asks only by voice, with no dialog on the screen, and "yes" or "send it" is enough. If your answer is unclear it asks again. No answer within 90 seconds counts as no. For typed tasks, or while the microphone is paused, the question appears on the screen.
 
 **To-do list.** The phone has one screen, so tasks run one at a time. While one is running, an orchestrator agent listens and decides what to do with what you say:
 
@@ -192,7 +192,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.0`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.1`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ## License
 

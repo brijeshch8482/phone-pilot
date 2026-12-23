@@ -85,7 +85,7 @@ class VoiceMode(
 
     val state get() = when {
         speaking != null -> VoiceState.SPEAKING
-        question != null && unclear < MAX_UNCLEAR -> VoiceState.LISTENING
+        question != null -> VoiceState.LISTENING
         busy -> VoiceState.WORKING
         paused != null || held != null -> VoiceState.PAUSED
         else -> VoiceState.LISTENING
@@ -108,7 +108,7 @@ class VoiceMode(
         if (closed) return
         val text = speaking?.text ?: when {
             partial.isNotEmpty() -> partial
-            question != null -> context.getString(if (unclear < MAX_UNCLEAR) R.string.voice_listening else R.string.voice_answer)
+            question != null -> context.getString(if (question is Question.YesNo) R.string.voice_yes_no else R.string.voice_listening)
             busy -> session.state.value.queue.size.let { if (it == 0) activity else context.getString(R.string.voice_todo, it, activity) }
             else -> context.getString(paused ?: held ?: R.string.voice_listening)
         }
@@ -149,8 +149,9 @@ class VoiceMode(
         if ((state == TaskState.DONE || state == TaskState.FAILED) && result.isNotBlank()) say(result) else refresh()
     }
 
-    /** Reads out a question of the running task and listens for the answer. The card on the screen works too. */
-    fun asked(asked: Question) {
+    /** Reads out a question of the running task and listens for the answer. False if the microphone is off. */
+    fun asked(asked: Question): Boolean {
+        if (paused != null) return false
         question = asked
         answerable = false
         unclear = 0
@@ -162,6 +163,7 @@ class VoiceMode(
         }
         waiting.addFirst(Speech(text, asked))
         talk()
+        return true
     }
 
     private fun answered(done: Question) {
@@ -385,7 +387,7 @@ class VoiceMode(
         when {
             yes == false -> { asked.answer.complete(null); answered(asked) }
             // Spoken over the question, "send it" may be the app's own voice.
-            yes == true && (over.isEmpty() || VoiceWords.saysYes(heard)) -> { asked.answer.complete("yes"); answered(asked) }
+            yes == true && (over.isEmpty() || VoiceWords.saysYes(heard, over)) -> { asked.answer.complete("yes"); answered(asked) }
             else -> {
                 // It may be about something else, or a wish to change the task first.
                 if (heard.trim().split(' ').size >= 4) orchestrate(heard, started, VoiceWords.afterName(heard) != null)

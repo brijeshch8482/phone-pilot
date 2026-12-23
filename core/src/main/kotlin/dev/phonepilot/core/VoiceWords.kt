@@ -34,8 +34,14 @@ object VoiceWords {
     /** An order to stop the running task. Only the exact phrase counts, so "stop the music" is still a task. */
     fun stops(heard: String) = heard.trim().trimEnd('.', '।', '!').lowercase() in stop
 
-    /** A yes that can't be mistaken for the app's own question. */
-    fun saysYes(heard: String) = heard.lowercase().split(Regex("[\\s,.!?।]+")).any { it in clearYes }
+    /** A yes that can't be mistaken for the app's own question, which it was spoken over. */
+    fun saysYes(heard: String, over: List<String> = emptyList()) =
+        words(heard).any { it in clearYes } || order.containsMatchIn(heard) && over.none { order.containsMatchIn(it) }
+
+    /** "Do it", which the app never says when it asks. */
+    private val order = Regex("(?<![\\p{L}\\p{M}])(?:भेज दो|भेज दे|भेजो|कर दो|कर दे|bhej do|bhejo|kar do|kardo)(?![\\p{L}\\p{M}])", RegexOption.IGNORE_CASE)
+
+    private fun words(heard: String) = heard.lowercase().split(Regex("[\\s,.!?।]+")).filter { it.isNotEmpty() }
 
     private val clearYes = setOf("yes", "yeah", "yep", "haan", "han", "हाँ", "हां", "यस", "जी")
 
@@ -47,11 +53,11 @@ object VoiceWords {
      * as a long one is probably part of another conversation, and any "no" wins.
      */
     fun yesOrNo(heard: String): Boolean? {
-        val words = heard.lowercase().split(Regex("[\\s,.!?।]+")).filter { it.isNotEmpty() }
+        val words = words(heard)
         return when {
             words.any { it in no } || words.firstOrNull() in setOf("ना", "na") -> false
             words.any { it in unsure } -> null
-            words.size <= 6 && words.any { it in yes } -> true
+            words.size <= 6 && (words.any { it in yes } || order.containsMatchIn(heard)) -> true
             else -> null
         }
     }

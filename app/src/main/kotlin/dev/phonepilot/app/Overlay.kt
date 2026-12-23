@@ -23,7 +23,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** A question on the screen. The [answer] is null for no, and any text for yes. */
+/** A question to the user. The [answer] is null for no, and any text for yes. */
 sealed class Question(val answer: CompletableFuture<String?>) {
     class YesNo(val approval: Approval, answer: CompletableFuture<String?>) : Question(answer)
     class Open(val text: String, answer: CompletableFuture<String?>) : Question(answer)
@@ -41,8 +41,8 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
 
     private var pointer: Pointer? = null
 
-    /** Told about each question that is shown, so that it can be spoken and answered by voice. */
-    var onQuestion: ((Question) -> Unit)? = null
+    /** Asks a question by voice. False if it can't; only then is it shown on the screen. */
+    var onQuestion: ((Question) -> Boolean)? = null
 
     override fun approve(approval: Approval): Boolean {
         val hindi = service.pilot.session.state.value.task?.hindi == true
@@ -69,6 +69,8 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
     private fun show(title: String, text: String, question: Question) {
         dismissPrompt()
         val answer = question.answer
+        pending = answer
+        if (onQuestion?.invoke(question) == true) return
         val input = question is Question.Open
         val field = if (input) EditText(service).apply {
             hint = service.getString(R.string.answer)
@@ -103,9 +105,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
         }
         windows.addView(card, params)
         promptView = card
-        pending = answer
         field?.requestFocus()
-        onQuestion?.invoke(question)
     }
 
     /** Closes the open question, or only the one for [answer] if given. Main thread only. */

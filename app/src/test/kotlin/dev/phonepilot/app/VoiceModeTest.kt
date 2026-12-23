@@ -210,8 +210,12 @@ class VoiceModeTest {
         mode.asked(other)
         settle(1000)
         repeat(3) { hear("कुछ और"); settle(1000) }
-        assertFalse(other.answer.isDone) // Left for a tap.
-        assertEquals(VoiceState.WORKING, mode.state)
+        assertFalse(other.answer.isDone)
+        assertEquals(VoiceState.LISTENING, mode.state) // Not asked again, but it still takes an answer.
+        val said = spoken.size
+        hear("भाई सेंड कर दो")
+        assertEquals("yes", other.answer.get())
+        assertEquals(said, spoken.size)
     }
 
     @Test fun ignoredTalkIsNotAnswered() {
@@ -315,6 +319,29 @@ class VoiceModeTest {
         settle(1000)
         hear("नहीं नहीं")
         assertEquals(null, other.answer.get())
+    }
+
+    @Test fun anOrderOverTheQuestionCounts() {
+        slow = true
+        val question = send()
+        ask(question)
+        hear("WhatsApp राहुल को भाई भेज दो")
+        assertEquals("yes", question.answer.get())
+        val quoting = Question.YesNo(Approval(AskKind.SEND, "WhatsApp", "Send", "फोटो भेज दो", "राहुल"), CompletableFuture())
+        mode.asked(quoting)
+        settle(1000)
+        hear("अच्छा वो फोटो भेज दो") // May be the message being read out.
+        assertFalse(quoting.answer.isDone)
+    }
+
+    @Test fun asksOnTheScreenOnlyWithTheMicrophoneOff() {
+        val question = send()
+        assertTrue(mode.asked(question))
+        question.answer.complete(null)
+        settle(1000)
+        mode.tap()
+        assertEquals(VoiceState.PAUSED, mode.state)
+        assertFalse(mode.asked(send()))
     }
 
     @Test fun wordsBeforeAQuestionAreNoAnswer() {

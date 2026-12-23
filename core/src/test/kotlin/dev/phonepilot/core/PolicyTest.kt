@@ -100,9 +100,9 @@ class PolicyTest {
     }
 
     @Test fun understandsYesAndNo() {
-        listOf("हाँ", "हां भेज दो", "भेज दो ना", "yes", "haan bhej do", "ओके", "जी हाँ कर दो", "Yes, send it.").forEach { assertEquals(it, true, VoiceWords.yesOrNo(it)) }
+        listOf("हाँ", "हां भेज दो", "भेज दो ना", "yes", "haan bhej do", "ओके", "जी हाँ कर दो", "Yes, send it.", "भाई भेज दो", "भाई सेंड कर दो", "send kar do bhai", "कर दो").forEach { assertEquals(it, true, VoiceWords.yesOrNo(it)) }
         listOf("नहीं", "हाँ नहीं रुको", "मत भेजो", "no", "nahi", "ना", "अभी नहीं", "don't send").forEach { assertEquals(it, false, VoiceWords.yesOrNo(it)) }
-        listOf("", "किसको भेज रहे हो", "क्या भेजो", "बदल के भेजो", "ok but change it", "कौन है", "आज मौसम कैसा है", "हाँ तो मैं कह रहा था कि कल हम लोग बाजार जाएंगे").forEach { assertEquals(it, null, VoiceWords.yesOrNo(it)) }
+        listOf("", "किसको भेज रहे हो", "क्या भेजो", "बदल के भेजो", "ok but change it", "कौन है", "मैं काम कर रहा हूँ", "आज मौसम कैसा है", "हाँ तो मैं कह रहा था कि कल हम लोग बाजार जाएंगे").forEach { assertEquals(it, null, VoiceWords.yesOrNo(it)) }
     }
 
     @Test fun knowsItsName() {
