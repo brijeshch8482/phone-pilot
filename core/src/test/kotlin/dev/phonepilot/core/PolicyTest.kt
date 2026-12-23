@@ -16,6 +16,19 @@ class PolicyTest {
             "com.bankofbaroda.mconnect", "com.samsung.android.settings").forEach { assertTrue(it, policy.isBlocked(it)) }
     }
 
+    @Test fun blocksCommonIndianPaymentApps() {
+        val open = listOf(
+            "net.one97.paytm", "com.google.android.apps.nbu.paisa.user", "com.android.vending", // Paytm, Google Pay, Play Store
+            "com.sbi.lotusintouch", "com.sbi.SBIFreedomPlus", "com.sbi.upi", // YONO SBI, YONO Lite, BHIM SBI Pay
+            "in.amazon.mShop.android.shopping", "com.amazon.mShop.android.shopping", // Amazon Pay is inside the shopping app
+            "com.phonepe.app", "in.org.npci.upiapp",
+        ).filterNot(policy::isBlocked)
+        assertEquals(emptyList<String>(), open)
+    }
+
+    @Test fun blocksAppsTheUserAdds() =
+        assertTrue(Policy("me", { setOf("in.amazon.mshop.android.shopping") }).isBlocked("in.amazon.mShop.android.shopping"))
+
     @Test fun allowsEverydayApps() {
         listOf("com.whatsapp", "com.google.android.youtube", "com.android.chrome", "com.spotify.music", "com.google.android.apps.maps",
             "com.sec.android.app.launcher", "com.android.systemui").forEach { assertFalse(it, policy.isBlocked(it)) }

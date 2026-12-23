@@ -79,6 +79,8 @@ class Policy(
             "com.zerodha.kite3",
             "com.nextbillion.groww",
             "com.paypal.android.p2pmobile",
+            "in.amazon.mshop.android.shopping", // Amazon Pay is part of the shopping app
+            "com.amazon.mshop.android.shopping",
             "com.x8bit.bitwarden",
             "com.agilebits.onepassword",
             "com.onepassword.android",
