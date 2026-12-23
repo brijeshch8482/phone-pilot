@@ -24,14 +24,17 @@ class PhoneTools(
     private var last: Screen? = null
 
     private val tools: Map<String, Tool> = linkedMapOf(
-        "get_screen" to Tool("Read the current screen as a list of numbered elements.", schema()) { observe("") },
+        "get_screen" to Tool("Read the current screen as a list of numbered elements.", schema()) {
+            phone.show(Step.READ)
+            observe("")
+        },
         "tap" to Tool(
             "Tap an element by its ref from the latest screen. Use x and y only when no element fits.",
             schema(REF, X, Y, "long" to prop("boolean", "Long press instead of tap")),
         ) { tap(it) },
         "type_text" to Tool(
-            "Replace the text in an editable element. Does not submit.",
-            schema(REF, "text" to prop("string", "Text to enter"), required = listOf("ref", "text")),
+            "Replace the text in an editable element. Set submit to press enter after it, for a search.",
+            schema(REF, "text" to prop("string", "Text to enter"), "submit" to prop("boolean", "Press enter afterwards"), required = listOf("ref", "text")),
         ) { type(it) },
         "press_key" to Tool(
             "Press a key. 'enter' submits the focused field.",
@@ -45,6 +48,10 @@ class PhoneTools(
             "Open an installed app by name or package.",
             schema("app" to prop("string", "App name, such as YouTube, or package name"), required = listOf("app")),
         ) { open(it) },
+        "search" to Tool(
+            "Search in one step and get the results on screen. The quickest way to find a video, a web page or a place.",
+            schema("where" to enumProp("youtube", "google", "maps"), "query" to prop("string", "What to search for"), required = listOf("where", "query")),
+        ) { search(it) },
         "list_apps" to Tool("List installed apps that may be opened.", schema()) {
             ToolResult(allowedApps().joinToString("\n") { a -> "${a.name} (${a.packageName})" })
         },
@@ -52,6 +59,7 @@ class PhoneTools(
             "Wait for something to load, then read the screen.",
             schema("seconds" to prop("integer", "1 to 10"), required = listOf("seconds")),
         ) {
+            phone.show(Step.WAIT)
             Thread.sleep(it.int("seconds").coerceIn(1, 10) * 1000L)
             observe("Waited.")
         },
@@ -96,6 +104,8 @@ class PhoneTools(
             ToolResult(e.message!!, isError = true)
         } catch (e: Exception) {
             ToolResult("Failed: ${e.message ?: e.javaClass.simpleName}", isError = true)
+        } finally {
+            phone.show(Step.THINK)
         }
     }
 
@@ -115,10 +125,10 @@ class PhoneTools(
     }
 
     /** Runs an approved action, then reports the resulting screen. */
-    private fun act(decision: Decision, summary: String, action: () -> Boolean): ToolResult {
+    private fun act(decision: Decision, summary: String, step: Step, label: String = "", report: Boolean = true, action: () -> Boolean): ToolResult {
         when (decision) {
             is Decision.Deny -> throw ToolError(decision.reason)
-            is Decision.Ask -> if (!prompter.approve(decision.question)) {
+            is Decision.Ask -> if (!prompter.approve(approval(decision))) {
                 session.log(EntryKind.ERROR, "Declined: $summary")
                 throw ToolError("The user declined: $summary. Do not try it another way.")
             }
@@ -126,14 +136,27 @@ class PhoneTools(
         }
         // The user may have pressed Stop while a question was open.
         if (!session.isRunning()) throw ToolError("The user stopped the task. Do not continue.")
+        phone.show(step, label)
         if (!action()) throw ToolError("Could not do it: $summary. The screen may have changed; call get_screen.")
         session.log(EntryKind.ACTION, summary)
         phone.settle()
+        if (!report) return ToolResult("Done: $summary")
         return try {
             observe("Done: $summary")
         } catch (e: ToolError) {
             ToolResult("Done: $summary\n${e.message}")
         }
+    }
+
+    /** Adds what the user should know before saying yes: what is written, and to whom. */
+    private fun approval(ask: Decision.Ask): Approval {
+        val screen = phone.screen()
+        val sends = ask.kind == AskKind.SEND || ask.kind == AskKind.ENTER || ask.kind == AskKind.POST
+        val message = if (!sends) "" else screen?.elements.orEmpty()
+            .filter { it.editable && !it.password && it.hint != it.label && !it.label.startsWith("(empty") }
+            .maxByOrNull { it.label.length }?.label.orEmpty()
+        val to = screen?.elements.orEmpty().firstOrNull { it.viewId.endsWith(":id/conversation_contact_name") }?.label.orEmpty()
+        return Approval(ask.kind, screen?.appName.orEmpty(), ask.label, Redactor.redact(message).take(300), to.take(60), ask.question)
     }
 
     private fun element(args: Args): Pair<Screen, Element> {
@@ -156,7 +179,7 @@ class PhoneTools(
             // A label row is often not clickable itself; judge the element that receives the tap too.
             val receiver = if (e.clickable) e else screen.clickableAt(e.bounds.centerX, e.bounds.centerY) ?: e
             val decision = strictest(policy.tap(screen, e.takeIf { it.label.isNotBlank() } ?: receiver), policy.tap(screen, receiver))
-            return act(decision, "$verb \"$name\"") { sameApp(screen); phone.tap(screen, e, long) }
+            return act(decision, "$verb \"$name\"", Step.TAP, name) { sameApp(screen); phone.tap(screen, e, long) }
         }
         val x = args.int("x")
         val y = args.int("y")
@@ -164,7 +187,7 @@ class PhoneTools(
         if (x !in 0 until screen.width || y !in 0 until screen.height) throw ToolError("Point is outside the screen.")
         val target = screen.clickableAt(x, y)
         val name = target?.label?.ifBlank { null }?.let { " (${Redactor.redact(it).take(60)})" } ?: ""
-        return act(policy.tap(screen, target), "$verb at $x,$y$name") {
+        return act(policy.tap(screen, target), "$verb at $x,$y$name", Step.TAP, target?.label?.let { Redactor.redact(it).take(60) }.orEmpty()) {
             // Check the point again: approval can take a while.
             val now = current()
             if (now.packageName != screen.packageName || now.clickableAt(x, y)?.label != target?.label) false
@@ -184,19 +207,32 @@ class PhoneTools(
         sameApp(screen)
         if (!e.editable) throw ToolError("Element [${e.ref}] is not editable.")
         val text = args.string("text")
-        return act(policy.type(screen, e, text), "Type \"${text.take(80)}\"") {
+        val submit = args.bool("submit")
+        val typed = act(policy.type(screen, e, text), "Type \"${text.take(80)}\"", Step.TYPE, text.take(60), report = !submit) {
             sameApp(screen)
             phone.setText(screen, e, text)
         }
+        return if (submit) enter() else typed
     }
 
     private fun press(args: Args): ToolResult {
         val name = args.string("key")
         val key = Key.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: throw ToolError("Unknown key: $name")
         // Back and home must work even from a blocked app, so the model can leave it.
-        if (key != Key.ENTER) return act(Decision.Allow, "Press $name") { phone.press(key) }
+        if (key != Key.ENTER) return act(Decision.Allow, "Press $name", Step.KEY, name) { phone.press(key) }
+        return enter()
+    }
+
+    private fun enter(): ToolResult {
         val screen = current()
-        return act(policy.enter(screen), "Press enter") { sameApp(screen); phone.press(key) }
+        return act(policy.enter(screen), "Press enter", Step.KEY, "enter") { sameApp(screen); phone.press(Key.ENTER) }
+    }
+
+    private fun search(args: Args): ToolResult {
+        val where = args.string("where")
+        val query = args.string("query").trim().take(200)
+        if (where !in listOf("youtube", "google", "maps") || query.isEmpty()) throw ToolError("Give where and query.")
+        return act(policy.search(where, query), "Search $where for \"${query.take(80)}\"", Step.SEARCH, query.take(60)) { phone.search(where, query) }
     }
 
     private fun scroll(args: Args): ToolResult {
@@ -204,7 +240,7 @@ class PhoneTools(
         val (cx, cy) = s.width / 2 to s.height / 2
         val (dx, dy) = s.width / 4 to s.height / 4
         val direction = args.string("direction")
-        return act(Decision.Allow, "Scroll $direction") {
+        return act(Decision.Allow, "Scroll $direction", Step.SCROLL, direction) {
             when (direction) {
                 "down" -> phone.swipe(cx, cy + dy, cx, cy - dy, 400)
                 "up" -> phone.swipe(cx, cy - dy, cx, cy + dy, 400)
@@ -227,7 +263,7 @@ class PhoneTools(
                 hits.firstOrNull()
             }
             ?: throw ToolError("No installed app matches \"$wanted\". Use list_apps.")
-        return act(policy.app(match.packageName, match.name), "Open ${match.name}") { phone.openApp(match.packageName) }
+        return act(policy.app(match.packageName, match.name), "Open ${match.name}", Step.OPEN, match.name) { phone.openApp(match.packageName) }
     }
 
     private class Args(private val json: JsonObject) {

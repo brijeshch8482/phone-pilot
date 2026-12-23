@@ -2,6 +2,7 @@ package dev.phonepilot.app
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
@@ -15,19 +16,21 @@ import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.Session
 import dev.phonepilot.core.TaskState
 import dev.phonepilot.core.VoiceWords
-import java.util.concurrent.CompletableFuture
 
 enum class VoiceState { LISTENING, WORKING, SPEAKING, PAUSED }
 
 /**
  * Listens for a command, waits while it is done, says the result and listens again. Main thread only.
  *
- * It does not listen while music plays, or the words of a song would become commands.
+ * Questions of a task are asked aloud, and a spoken yes or no is enough.
+ * It does not listen for commands while music plays, or the words of a song would become commands.
  */
 class VoiceMode(
     private val context: Context,
     private val session: Session,
     private val language: () -> String,
+    /** Whether only commands that start with the app's name count. */
+    private val nameOnly: () -> Boolean,
     private val show: (VoiceState, String) -> Unit,
     /** Says a text, then calls back. */
     private val speak: (String, () -> Unit) -> Unit,
@@ -39,7 +42,9 @@ class VoiceMode(
     private val power = context.getSystemService(PowerManager::class.java)
     private val started = System.currentTimeMillis()
     private var recognizer: SpeechRecognizer? = null
-    private var question: CompletableFuture<String?>? = null
+    private var question: Question? = null
+    private var unclear = 0
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build()
     private var lastHeard = SystemClock.elapsedRealtime()
     private var quickFailures = 0
     private var closed = false
@@ -59,6 +64,7 @@ class VoiceMode(
         recognizer?.destroy()
         recognizer = null
         silence()
+        audio.abandonAudioFocusRequest(focus)
     }
 
     /** The floating button was tapped. */
@@ -79,26 +85,54 @@ class VoiceMode(
         enter(VoiceState.WORKING, context.getString(R.string.working))
     }
 
+    /** Shows what the running task is doing. */
+    fun doing(text: String) {
+        if (state == VoiceState.WORKING && question == null) show(state, text)
+    }
+
     fun taskEnded(state: TaskState) {
         question = null
         lastHeard = SystemClock.elapsedRealtime()
         val result = this.session.state.value.log.lastOrNull { it.kind == EntryKind.RESULT || it.kind == EntryKind.ERROR }?.text
-        if (state == TaskState.STOPPED || result == null) listen() else say(result) { listen() }
+        if (state == TaskState.STOPPED || state == TaskState.IGNORED || result == null) listen() else say(result) { listen() }
     }
 
-    /** Reads out a question of the running task. If [answer] wants words, listens for them; the card on screen works too. */
-    fun asked(text: String, wantsWords: Boolean, answer: CompletableFuture<String?>) {
-        question = answer
-        answer.whenComplete { _, _ ->
+    /** Reads out a question of the running task and listens for the answer. The card on the screen works too. */
+    fun asked(asked: Question) {
+        question = asked
+        unclear = 0
+        audio.requestAudioFocus(focus) // Pauses music, so that a song can't answer.
+        asked.answer.whenComplete { _, _ ->
             main.post {
-                if (question === answer) {
-                    silence()
+                if (question === asked) {
                     question = null
+                    silence()
+                    audio.abandonAudioFocusRequest(focus)
                     enter(VoiceState.WORKING, context.getString(R.string.working))
                 }
             }
         }
-        say(text) { if (wantsWords) recognize() else enter(VoiceState.WORKING, context.getString(R.string.voice_answer)) }
+        val text = when (asked) {
+            is Question.YesNo -> approvalText(asked.approval, hindi())
+            is Question.Open -> asked.text
+        }
+        say(text) { recognize() }
+    }
+
+    private fun hindi() = language().startsWith("hi")
+
+    /** Uses [heard] as the answer to the open question. */
+    private fun answer(asked: Question, heard: String) {
+        if (asked is Question.Open) {
+            asked.answer.complete(heard)
+            return
+        }
+        when (VoiceWords.yesOrNo(heard)) {
+            true -> asked.answer.complete("yes")
+            false -> asked.answer.complete(null)
+            null -> if (++unclear < MAX_UNCLEAR) say(if (hindi()) "हाँ या नहीं?" else "Yes or no?") { recognize() }
+            else enter(VoiceState.WORKING, context.getString(R.string.voice_answer))
+        }
     }
 
     private fun enter(next: VoiceState, caption: String): Int {
@@ -196,18 +230,27 @@ class VoiceMode(
     }
 
     private fun heard(text: String) {
-        lastHeard = SystemClock.elapsedRealtime()
         quickFailures = 0
-        val waiting = question
+        val asked = question
+        if (asked != null) return if (VoiceWords.endsVoiceMode(text)) end() else answer(asked, text)
+        val named = VoiceWords.afterName(text)
+        val command = named ?: text
         when {
-            VoiceWords.endsVoiceMode(text) -> end()
-            waiting != null -> waiting.complete(text)
-            session.submitSpoken(text, started) -> enter(VoiceState.WORKING, text)
-            else -> listen()
+            VoiceWords.endsVoiceMode(command) -> end()
+            // Not for the app, or only its name.
+            (named == null && nameOnly()) || command.isBlank() -> {
+                if (named != null) lastHeard = SystemClock.elapsedRealtime()
+                listen()
+            }
+            else -> {
+                lastHeard = SystemClock.elapsedRealtime()
+                if (session.submitSpoken(command, started, addressed = named != null)) enter(VoiceState.WORKING, command) else listen()
+            }
         }
     }
 
     private companion object {
+        const val MAX_UNCLEAR = 3
         /** After this long without a word the microphone is switched off until the button is tapped. */
         const val IDLE_MS = 120_000L
     }

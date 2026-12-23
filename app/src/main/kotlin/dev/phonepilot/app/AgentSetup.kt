@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.phonepilot.core.Agent
 
-/** Installs Claude Code, then asks how to sign in. Keeps the screen on while downloading. */
+/** Asks whether Claude or ChatGPT should do the work, installs it, then asks how to sign in. Keeps the screen on while downloading. */
 @Composable
-fun ClaudeSetup(app: PilotApp, modifier: Modifier = Modifier) {
+fun AgentSetup(app: PilotApp, modifier: Modifier = Modifier) {
     val install by app.linux.state.collectAsState()
+    val installed by app.linux.installed.collectAsState()
     var keyDialog by remember { mutableStateOf(false) }
     val view = LocalView.current
     val working = install is InstallState.Working
@@ -37,22 +39,28 @@ fun ClaudeSetup(app: PilotApp, modifier: Modifier = Modifier) {
     }
     Column(modifier, Arrangement.spacedBy(12.dp)) {
         when (val s = install) {
-            InstallState.Missing, is InstallState.Failed -> {
-                Text(stringResource(R.string.install_info))
-                if (s is InstallState.Failed) Text(s.reason, color = MaterialTheme.colorScheme.error)
-                Button({ app.linux.install(app.scope) }) {
-                    Text(stringResource(if (s is InstallState.Failed) R.string.retry else R.string.install))
-                }
-            }
             is InstallState.Working -> InstallProgress(s)
-            InstallState.Ready -> {
-                Text(stringResource(R.string.signin_info))
-                Button(app::openLogin, Modifier.fillMaxWidth()) { Text(stringResource(R.string.signin_subscription)) }
-                OutlinedButton({ keyDialog = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_key)) }
+            else -> {
+                Text(stringResource(R.string.choose_info))
+                if (s is InstallState.Failed) Text(s.reason, color = MaterialTheme.colorScheme.error)
+                Agent.entries.forEach { AgentButton(app, it, it in installed) }
+                if (Agent.CLAUDE in installed) OutlinedButton({ keyDialog = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_key)) }
             }
         }
     }
     if (keyDialog) KeyDialog(app) { keyDialog = false }
+}
+
+/** Installs the agent, or signs in if that is done. */
+@Composable
+private fun AgentButton(app: PilotApp, agent: Agent, installed: Boolean) {
+    val claude = agent == Agent.CLAUDE
+    Button({ app.choose(agent) }, Modifier.fillMaxWidth()) {
+        Text(stringResource(
+            if (installed) (if (claude) R.string.signin_claude else R.string.signin_gpt)
+            else if (claude) R.string.install_claude else R.string.install_gpt,
+        ))
+    }
 }
 
 @Composable

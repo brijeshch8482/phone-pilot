@@ -16,13 +16,20 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.phonepilot.core.Approval
 import dev.phonepilot.core.Prompter
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** The Stop button and the questions, drawn above other apps. */
+/** A question on the screen. The [answer] is null for no, and any text for yes. */
+sealed class Question(val answer: CompletableFuture<String?>) {
+    class YesNo(val approval: Approval, answer: CompletableFuture<String?>) : Question(answer)
+    class Open(val text: String, answer: CompletableFuture<String?>) : Question(answer)
+}
+
+/** The Stop button, the pointer and the questions, drawn above other apps. */
 class Overlay(private val service: PilotService, private val onStop: () -> Unit) : Prompter {
     private val main = Handler(Looper.getMainLooper())
     private val windows = service.getSystemService(WindowManager::class.java)
@@ -32,19 +39,23 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
 
     private var bubble: Bubble? = null
 
-    /** Told about each question that is shown: its text, whether it needs words, and where the answer goes. */
-    var onQuestion: ((String, Boolean, CompletableFuture<String?>) -> Unit)? = null
+    private var pointer: Pointer? = null
 
-    override fun approve(question: String) =
-        prompt(service.getString(R.string.approve_title), question, input = false, seconds = 60) != null
+    /** Told about each question that is shown, so that it can be spoken and answered by voice. */
+    var onQuestion: ((Question) -> Unit)? = null
+
+    override fun approve(approval: Approval): Boolean {
+        val hindi = service.resources.configuration.locales[0].language == "hi"
+        return prompt(service.getString(R.string.approve_title), approvalText(approval, hindi), 90) { Question.YesNo(approval, it) } != null
+    }
 
     override fun ask(question: String) =
-        prompt(service.getString(R.string.ask_title), question, input = true, seconds = 180)?.trim()?.ifEmpty { null }
+        prompt(service.getString(R.string.ask_title), question, 180) { Question.Open(question, it) }?.trim()?.ifEmpty { null }
 
     /** Blocks the calling worker thread. Null means no, no answer, or stopped. */
-    private fun prompt(title: String, question: String, input: Boolean, seconds: Long): String? {
+    private fun prompt(title: String, text: String, seconds: Long, question: (CompletableFuture<String?>) -> Question): String? {
         val answer = CompletableFuture<String?>()
-        main.post { show(title, question, input, answer) }
+        main.post { show(title, text, question(answer)) }
         val result = try {
             answer.get(seconds, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
@@ -55,8 +66,10 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
         return result
     }
 
-    private fun show(title: String, question: String, input: Boolean, answer: CompletableFuture<String?>) {
+    private fun show(title: String, text: String, question: Question) {
         dismissPrompt()
+        val answer = question.answer
+        val input = question is Question.Open
         val field = if (input) EditText(service).apply {
             hint = service.getString(R.string.answer)
             setTextColor(INK)
@@ -74,7 +87,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
             background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(20).toFloat(); setStroke(dp(1), LINE) }
             elevation = dp(8).toFloat()
             addView(text(title, 13f, MUTED))
-            addView(text(question, 17f, INK).apply { setPadding(0, dp(6), 0, dp(12)) })
+            addView(text(text, 17f, INK).apply { setPadding(0, dp(6), 0, dp(12)) })
             field?.let(::addView)
             addView(buttons)
         }
@@ -92,7 +105,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
         promptView = card
         pending = answer
         field?.requestFocus()
-        onQuestion?.invoke(question, input, answer)
+        onQuestion?.invoke(question)
     }
 
     /** Closes the open question, or only the one for [answer] if given. Main thread only. */
@@ -128,6 +141,18 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
 
     fun updateBubble(state: VoiceState, caption: String) = bubble?.update(state, caption)
 
+    fun showPointer(visible: Boolean) {
+        if (visible && pointer == null) pointer = Pointer(service, windows)
+        if (!visible) {
+            pointer?.remove()
+            pointer = null
+        }
+    }
+
+    fun point(x: Int, y: Int, click: Boolean) = pointer?.moveTo(x, y, click)
+
+    fun label(text: String) = pointer?.say(text)
+
     fun hideBubble() {
         bubble?.remove()
         bubble = null
@@ -150,6 +175,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
     fun close() {
         dismissPrompt()
         hideBubble()
+        showPointer(false)
         showStop(false)
     }
 

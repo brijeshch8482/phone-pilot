@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.phonepilot.core.Agent
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -55,6 +56,8 @@ fun SettingsScreen(app: PilotApp, openBlocked: () -> Unit, back: () -> Unit) {
             Toggle(R.string.set_confirm, R.string.set_confirm_info, s.confirmEverything) { s.confirmEverything = it }
             Toggle(R.string.set_shots, R.string.set_shots_info, s.screenshots) { s.screenshots = it }
             Toggle(R.string.set_speak, null, s.speak) { s.speak = it }
+
+            Toggle(R.string.set_name, R.string.set_name_info, s.nameOnly) { s.nameOnly = it }
 
             var language by remember { mutableStateOf(s.voiceLanguage) }
             Column {
@@ -90,41 +93,50 @@ private fun AccountSection(app: PilotApp) {
     val type by app.account.type.collectAsState()
     val install by app.linux.state.collectAsState()
     var keyDialog by remember { mutableStateOf(false) }
-    var model by remember { mutableStateOf(app.settings.model) }
+    val agent by app.account.agent.collectAsState()
+    val installed by app.linux.installed.collectAsState()
+    val claude = agent == Agent.CLAUDE
+    var model by remember(agent) { mutableStateOf(if (claude) app.settings.model else app.settings.gptModel) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.account), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(when (type) {
             AccountType.NONE -> R.string.account_none
             AccountType.SUBSCRIPTION -> R.string.account_subscription
             AccountType.API_KEY -> R.string.account_key
+            AccountType.CHATGPT -> R.string.account_gpt
         }))
-        when (val s = install) {
-            InstallState.Ready -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(app::openLogin) {
-                    Text(stringResource(if (type == AccountType.SUBSCRIPTION) R.string.switch_subscription else R.string.signin_subscription))
-                }
-                OutlinedButton({ keyDialog = true }) { Text(stringResource(R.string.use_key)) }
-                if (type != AccountType.NONE) {
-                    OutlinedButton({ app.scope.launch { app.account.signOut() } }) { Text(stringResource(R.string.sign_out)) }
-                }
-                OutlinedButton({ app.linux.install(app.scope) }) { Text(stringResource(R.string.update_claude)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Agent.entries.forEach {
+                FilterChip(agent == it, { app.choose(it) }, { Text(if (it == Agent.CLAUDE) "Claude" else "ChatGPT") }, enabled = install !is InstallState.Working)
             }
+        }
+        when (val s = install) {
             is InstallState.Working -> InstallProgress(s)
             is InstallState.Failed -> {
                 Text(s.reason, color = MaterialTheme.colorScheme.error)
-                OutlinedButton({ app.linux.install(app.scope) }) { Text(stringResource(R.string.retry)) }
+                OutlinedButton({ app.linux.install(app.scope, agent) }) { Text(stringResource(R.string.retry)) }
             }
-            InstallState.Missing -> Unit
+            else -> if (agent in installed) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ app.openLogin(agent) }) {
+                    Text(stringResource(if (type == AccountType.SUBSCRIPTION || type == AccountType.CHATGPT) R.string.switch_subscription else R.string.signin_subscription))
+                }
+                if (claude) OutlinedButton({ keyDialog = true }) { Text(stringResource(R.string.use_key)) }
+                if (type != AccountType.NONE) {
+                    OutlinedButton({ app.scope.launch { app.account.signOut() } }) { Text(stringResource(R.string.sign_out)) }
+                }
+                if (claude) OutlinedButton({ app.linux.install(app.scope, agent) }) { Text(stringResource(R.string.update_claude)) }
+            }
         }
         Text(stringResource(R.string.model))
+        val fast = stringResource(R.string.model_fast)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("", "haiku", "sonnet", "opus").forEach { name ->
-                FilterChip(
-                    model == name, { model = name; app.settings.model = name },
-                    { Text(if (name.isEmpty()) stringResource(R.string.model_default) else name.replaceFirstChar(Char::uppercase)) },
-                )
+            val models = if (claude) listOf(Settings.FAST to fast, "haiku" to "Haiku", "sonnet" to "Sonnet", "opus" to "Opus", "" to stringResource(R.string.model_default))
+            else listOf("" to fast, "gpt-6-luna" to "Luna", "gpt-6.2-sol" to "Sol", "gpt-6.3-astra" to "Astra")
+            models.forEach { (name, label) ->
+                FilterChip(model == name, { model = name; if (claude) app.settings.model = name else app.settings.gptModel = name }, { Text(label) })
             }
         }
+        Info(R.string.model_info)
     }
     if (keyDialog) KeyDialog(app) { keyDialog = false }
 }

@@ -9,15 +9,17 @@ enum class EntryKind { COMMAND, ACTION, MESSAGE, RESULT, ERROR }
 
 data class LogEntry(val kind: EntryKind, val text: String, val time: Long = System.currentTimeMillis())
 
-enum class TaskState { QUEUED, RUNNING, DONE, FAILED, STOPPED }
+/** IGNORED: the microphone heard something that was not meant for the phone. */
+enum class TaskState { QUEUED, RUNNING, DONE, FAILED, STOPPED, IGNORED }
 
-/** [spoken] tasks may be misheard. [earlier] is what was said before, so that "play the first one" makes sense. */
+/** [spoken] tasks may be misheard; [addressed] ones were said to the app by name. [earlier] is what was said before, so that "play the first one" makes sense. */
 data class Task(
     val id: String,
     val prompt: String,
     val state: TaskState,
     val steps: Int = 0,
     val spoken: Boolean = false,
+    val addressed: Boolean = false,
     val earlier: List<LogEntry> = emptyList(),
 ) {
     val active get() = state == TaskState.QUEUED || state == TaskState.RUNNING
@@ -35,16 +37,16 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
     val state: StateFlow<SessionState> get() = _state
 
     /** Submits a spoken task, with what was said since [since]. */
-    fun submitSpoken(prompt: String, since: Long): Boolean = submit(
-        prompt, spoken = true,
+    fun submitSpoken(prompt: String, since: Long, addressed: Boolean = false): Boolean = submit(
+        prompt, spoken = true, addressed = addressed,
         earlier = _state.value.log.filter { it.time >= since && (it.kind == EntryKind.COMMAND || it.kind == EntryKind.RESULT) }.takeLast(6),
     )
 
     /** @return false if another task is still active. */
-    fun submit(prompt: String, spoken: Boolean = false, earlier: List<LogEntry> = emptyList()): Boolean = synchronized(lock) {
+    fun submit(prompt: String, spoken: Boolean = false, addressed: Boolean = false, earlier: List<LogEntry> = emptyList()): Boolean = synchronized(lock) {
         val text = prompt.trim()
         if (text.isEmpty() || _state.value.task?.active == true) return false
-        _state.update { it.copy(task = Task(UUID.randomUUID().toString(), text, TaskState.QUEUED, spoken = spoken, earlier = earlier)) }
+        _state.update { it.copy(task = Task(UUID.randomUUID().toString(), text, TaskState.QUEUED, spoken = spoken, addressed = addressed, earlier = earlier)) }
         log(EntryKind.COMMAND, text)
         lock.notifyAll()
         true
@@ -90,6 +92,11 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
             "message" -> log(EntryKind.MESSAGE, text)
             "result" -> { log(EntryKind.RESULT, text); finish(TaskState.DONE) }
             "error" -> { log(EntryKind.ERROR, text); finish(TaskState.FAILED) }
+            // What other people said does not belong in the history.
+            "ignored" -> {
+                _state.update { s -> s.copy(log = s.log.filterIndexed { i, _ -> i != s.log.indexOfLast { it.kind == EntryKind.COMMAND } }) }
+                finish(TaskState.IGNORED)
+            }
             else -> return false
         }
         true

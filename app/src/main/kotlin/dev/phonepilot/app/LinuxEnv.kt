@@ -7,7 +7,9 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.util.Base64
+import dev.phonepilot.core.Agent
 import dev.phonepilot.core.Archive
+import dev.phonepilot.core.CodexProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -34,41 +37,48 @@ sealed interface InstallState {
 }
 
 /**
- * A small Ubuntu folder inside the app's private storage, with Claude Code in it.
+ * A small Ubuntu folder inside the app's private storage, with Claude Code or Codex in it.
  * proot makes programs see that folder as `/`; no root access is involved.
  */
 class LinuxEnv(private val context: Context) {
     private val base = File(context.filesDir, "linux")
     private val rootfs = File(base, "rootfs")
     private val temp = File(base, "tmp")
-    private val marker = File(base, "installed")
-    private val claude = File(rootfs, CLAUDE)
     val home = File(rootfs, "root")
 
-    val state = MutableStateFlow(if (marker.exists()) InstallState.Ready else InstallState.Missing)
+    /** Holds the hash of the installed version. */
+    private fun marker(agent: Agent) = File(base, if (agent == Agent.CLAUDE) "installed" else "installed-codex")
 
-    /** Stays true during an update and after a failed one, as the old Claude Code still works. */
-    val installed = MutableStateFlow(marker.exists())
+    /** Keeps an agent during an update and after a failed one, as the old version still works. */
+    val installed = MutableStateFlow(Agent.entries.filter { marker(it).exists() }.toSet())
 
-    private class Platform(val ubuntu: String, val sha256: String, val npm: String)
+    /** The latest installation. */
+    val state = MutableStateFlow(if (installed.value.isNotEmpty()) InstallState.Ready else InstallState.Missing)
+
+    private class Platform(val ubuntu: String, val sha256: String, val npm: String, val codex: String, val codexFile: String)
+
+    /** One download from npm: where the program is in it, and the hash it must have. */
+    private class Release(val url: String, val integrity: String, val path: String)
 
     // The first match counts: emulators on a PC also list ARM, which they only translate for apps.
     private val platform = Build.SUPPORTED_ABIS.firstNotNullOfOrNull {
         when (it) {
-            "arm64-v8a" -> Platform("arm64", "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2", "linux-arm64")
-            "x86_64" -> Platform("amd64", "c1e67ef7b17a6300e136118bd1dc04725009cb376c1aad10abcf8cd453628d58", "linux-x64")
+            "arm64-v8a" -> Platform("arm64", "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2", "linux-arm64",
+                "8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA==", "aarch64-unknown-linux-musl")
+            "x86_64" -> Platform("amd64", "c1e67ef7b17a6300e136118bd1dc04725009cb376c1aad10abcf8cd453628d58", "linux-x64",
+                "J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg==", "x86_64-unknown-linux-musl")
             else -> null
         }
     }
 
-    /** Installs what is missing, or fetches the newest Claude Code if all is there. */
-    fun install(scope: CoroutineScope) {
+    /** Installs what is missing for [agent], or updates it if all is there. */
+    fun install(scope: CoroutineScope, agent: Agent) {
         if (state.value is InstallState.Working) return
         state.value = InstallState.Working(R.string.step_linux, null)
         scope.launch(Dispatchers.IO) {
             state.value = try {
-                run()
-                installed.value = true
+                run(agent)
+                installed.value += agent
                 InstallState.Ready
             } catch (e: IOException) {
                 InstallState.Failed(if (isOffline(e)) context.getString(R.string.no_internet) else e.message ?: e.javaClass.simpleName)
@@ -78,12 +88,12 @@ class LinuxEnv(private val context: Context) {
         }
     }
 
-    private fun run() {
+    private fun run(agent: Agent) {
         val platform = platform ?: throw IOException("This phone's processor is not supported (64-bit is needed)")
         base.mkdirs()
         temp.mkdirs()
         val linuxDone = File(base, "linux-done")
-        if (base.usableSpace < (if (linuxDone.exists()) 600L else 900L) * 1_000_000) throw IOException("Not enough free space. Free up 1 GB and try again.")
+        if (base.usableSpace < (if (linuxDone.exists()) 700L else 1000L) * 1_000_000) throw IOException("Not enough free space. Free up 1 GB and try again.")
 
         if (!linuxDone.exists()) {
             val file = File(base, "ubuntu.tar.gz")
@@ -99,28 +109,60 @@ class LinuxEnv(private val context: Context) {
             linuxDone.createNewFile()
         }
 
-        state.value = InstallState.Working(R.string.step_claude, null)
-        val release = JSONObject(fetch("$NPM/@anthropic-ai%2Fclaude-code-${platform.npm}/latest")).getJSONObject("dist")
-        val integrity = release.getString("integrity").removePrefix("sha512-")
-        if (marker.exists() && marker.readText() == integrity) return
-        val url = release.getString("tarball")
-        if (!url.startsWith("$NPM/")) throw IOException("Unexpected download address")
-        val file = File(base, "claude.tgz")
-        download(url, file, R.string.step_claude, "SHA-512") { Base64.encodeToString(it, Base64.NO_WRAP) == integrity }
+        val step = if (agent == Agent.CLAUDE) R.string.step_claude else R.string.step_codex
+        state.value = InstallState.Working(step, null)
+        val release = release(agent, platform)
+        val marker = marker(agent)
+        if (marker.exists() && marker.readText() == release.integrity) return
+        val target = program(agent).removePrefix("/")
+        val file = File(base, "agent.tgz")
+        download(release.url, file, step, "SHA-512") { Base64.encodeToString(it, Base64.NO_WRAP) == release.integrity }
         state.value = InstallState.Working(R.string.step_unpack, null)
-        val fresh = File(rootfs, "$CLAUDE.new")
-        file.inputStream().use { Archive.extract(it, rootfs, { path -> if (path == "package/claude") "$CLAUDE.new" else null }) }
+        val fresh = File(rootfs, "$target.new")
+        file.inputStream().use { Archive.extract(it, rootfs, { path -> if (path == release.path) "$target.new" else null }) }
         file.delete()
         fresh.setExecutable(true, false)
 
         state.value = InstallState.Working(R.string.step_check, null)
-        val (code, output) = capture(listOf("/$CLAUDE.new", "--version"))
+        val (code, output) = capture(listOf("/$target.new", "--version"))
         if (code != 0) {
             fresh.delete()
-            throw IOException("Claude Code does not run on this phone (code $code). ${output.takeLast(300)}")
+            throw IOException("${if (agent == Agent.CLAUDE) "Claude Code" else "Codex"} does not run on this phone (code $code). ${output.takeLast(300)}")
         }
-        if (!fresh.renameTo(claude)) throw IOException("Could not finish the setup")
-        marker.writeText(integrity)
+        if (agent == Agent.CODEX) prepareCodex("/$target.new")
+        if (!fresh.renameTo(File(rootfs, target))) throw IOException("Could not finish the setup")
+        marker.writeText(release.integrity)
+    }
+
+    private fun release(agent: Agent, platform: Platform): Release {
+        // Codex is pinned: which tools it gives the model was checked with this version.
+        if (agent == Agent.CODEX) return Release(
+            "$NPM/@openai/codex/-/codex-${CodexProtocol.VERSION}-${platform.npm}.tgz", platform.codex, "package/vendor/${platform.codexFile}/bin/codex",
+        )
+        val latest = JSONObject(fetch("$NPM/@anthropic-ai%2Fclaude-code-${platform.npm}/latest")).getJSONObject("dist")
+        val url = latest.getString("tarball")
+        if (!url.startsWith("$NPM/")) throw IOException("Unexpected download address")
+        return Release(url, latest.getString("integrity").removePrefix("sha512-"), "package/claude")
+    }
+
+    /** Writes the list of models with only the phone tools, and the certificates that this small Ubuntu lacks. */
+    private fun prepareCodex(program: String) {
+        val folder = File(home, CODEX_HOME).apply { mkdirs() }
+        writeCertificates()
+        val (code, output) = capture(listOf(program, "debug", "models"))
+        val json = output.lines().firstOrNull { it.startsWith("{") }.orEmpty()
+        val catalog = try { CodexProtocol.catalog(json) } catch (_: IllegalArgumentException) { null }
+        if (code != 0 || catalog == null) throw IOException("Codex could not list its models (code $code). ${output.takeLast(300)}")
+        File(folder, "models.json").writeText(catalog)
+    }
+
+    /** The certificates that Android itself trusts, without those a user or a company added. */
+    private fun writeCertificates() {
+        val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+        val text = store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull { store.getCertificate(it) }.joinToString("") {
+            "-----BEGIN CERTIFICATE-----\n${Base64.encodeToString(it.encoded, Base64.DEFAULT).trim()}\n-----END CERTIFICATE-----\n"
+        }
+        File(rootfs, CERTIFICATES).apply { parentFile!!.mkdirs() }.writeText(text)
     }
 
     private fun open(url: String, from: Long = 0): HttpURLConnection {
@@ -234,7 +276,10 @@ class LinuxEnv(private val context: Context) {
         "DISABLE_AUTOUPDATER" to "1",
         // Phone tools may wait for the user's answer.
         "MCP_TOOL_TIMEOUT" to "300000",
-    ) + extra
+        // Starts faster.
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" to "1",
+        "CODEX_HOME" to "/root/$CODEX_HOME",
+    ) + (if (File(rootfs, CERTIFICATES).exists()) mapOf("SSL_CERT_FILE" to "/$CERTIFICATES") else emptyMap()) + extra
 
     @Throws(IOException::class)
     fun start(program: List<String>, extra: Map<String, String> = emptyMap()): Process =
@@ -242,8 +287,6 @@ class LinuxEnv(private val context: Context) {
             environment().clear()
             environment().putAll(this@LinuxEnv.environment(extra))
         }.start()
-
-    fun claude(args: List<String>, extra: Map<String, String> = emptyMap()) = start(listOf("/$CLAUDE") + args, extra)
 
     /** Runs a short command and returns its exit code and output. */
     fun capture(program: List<String>, seconds: Long = 60): Pair<Int, String> {
@@ -300,7 +343,10 @@ class LinuxEnv(private val context: Context) {
     }
 
     companion object {
-        const val CLAUDE = "usr/local/bin/claude"
+        const val CODEX_HOME = "codex"
+        private const val CERTIFICATES = "etc/ssl/certs/phone-pilot.crt"
+        /** Where an agent is inside the Linux folder. */
+        fun program(agent: Agent) = if (agent == Agent.CLAUDE) "/usr/local/bin/claude" else "/usr/local/bin/codex"
         private const val UBUNTU = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
         private const val ATTEMPTS = 9
         private const val NPM = "https://registry.npmjs.org"

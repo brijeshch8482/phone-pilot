@@ -2,7 +2,7 @@ package dev.phonepilot.core
 
 sealed interface Decision {
     data object Allow : Decision
-    data class Ask(val question: String) : Decision
+    data class Ask(val question: String, val kind: AskKind = AskKind.OTHER, val label: String = "") : Decision
     data class Deny(val reason: String) : Decision
 }
 
@@ -49,24 +49,27 @@ class Policy(
         val base = screen(screen)
         if (base != Decision.Allow) return base
         val where = screen.appName
-        if (target == null) return Decision.Ask("$where: tap a spot with no known button?")
+        if (target == null) return Decision.Ask("$where: tap a spot with no known button?", AskKind.UNNAMED)
         val label = Redactor.redact(target.label).take(80)
-        if (target.editable) return if (confirmEverything()) Decision.Ask("$where: tap \"$label\"?") else Decision.Allow
+        if (target.editable) return if (confirmEverything()) Decision.Ask("$where: tap \"$label\"?", AskKind.OTHER, label) else Decision.Allow
         val id = target.viewId.substringAfterLast('/')
-        if (label.isBlank() && id.isBlank()) return Decision.Ask("$where: tap a button that has no name?")
+        if (label.isBlank() && id.isBlank()) return Decision.Ask("$where: tap a button that has no name?", AskKind.UNNAMED)
         // Long text that is not a button is a video title, a link or a message, so its words say nothing about the tap.
         val content = target.label.length > MAX_BUTTON && !target.role.contains("Button")
         val names = if (content) emptyList() else listOf(target.label, id.replace('_', ' ').replace(camel, " "))
         val risky = names.any(::isRisky) || (names.any(agreeWords::containsMatchIn) && asksSomethingRisky(screen))
-        return if (risky || confirmEverything()) Decision.Ask("$where: tap \"${label.ifBlank { id }}\"?") else Decision.Allow
+        return if (risky || confirmEverything()) Decision.Ask("$where: tap \"${label.ifBlank { id }}\"?", kind(names), label.ifBlank { id }) else Decision.Allow
     }
 
     fun type(screen: Screen, target: Element?, text: String): Decision {
         val base = screen(screen)
         if (base != Decision.Allow) return base
         if (target?.password == true) return Decision.Deny("Password fields must be filled in by the user.")
-        return if (confirmEverything()) Decision.Ask("${screen.appName}: type \"${text.take(120)}\"?") else Decision.Allow
+        return if (confirmEverything()) Decision.Ask("${screen.appName}: type \"${text.take(120)}\"?", AskKind.TYPE, text.take(120)) else Decision.Allow
     }
+
+    fun search(where: String, query: String): Decision =
+        if (confirmEverything()) Decision.Ask("Search $where for \"$query\"?", AskKind.TYPE, query) else Decision.Allow
 
     /** Enter submits a form or sends a message unless the field is clearly for searching. */
     fun enter(screen: Screen): Decision {
@@ -76,8 +79,10 @@ class Policy(
         val hint = "${field?.viewId?.substringAfterLast('/')} ${field?.role} ${field?.hint}".lowercase()
         val isSearch = field != null && (searchWords.any { it in hint } || host(screen)?.let(searchSites::containsMatchIn) == true)
         return if (isSearch && !confirmEverything()) Decision.Allow
-        else Decision.Ask("${screen.appName}: press Enter? This may send or submit.")
+        else Decision.Ask("${screen.appName}: press Enter? This may send or submit.", AskKind.ENTER)
     }
+
+    private fun kind(names: List<String>) = kinds.entries.firstOrNull { (_, words) -> names.any(words::containsMatchIn) }?.key ?: AskKind.OTHER
 
     private fun isRisky(text: String) = riskyWords.containsMatchIn(text)
 
@@ -157,6 +162,14 @@ class Policy(
                 "log ?out|sign ?out|log ?in|sign ?in|block|report|unfriend|leave|invite)\\b|" +
                 "भेज|हटा|मिटा|डिलीट|डिलिट|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर|कॉल|अनुमति|सेंड|पोस्ट|शेयर|इंस्टॉल|सबमिट|लॉग",
             RegexOption.IGNORE_CASE,
+        )
+        /** The first match counts. */
+        private val kinds = mapOf(
+            AskKind.BUY to Regex("\\b(pay|payment|buy|purchase|order|checkout|subscribe|donate|transfer|recharge|book)\\b|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर", RegexOption.IGNORE_CASE),
+            AskKind.DELETE to Regex("\\b(delete|remove|erase|clear|discard|uninstall)\\b|हटा|मिटा|डिलीट|डिलिट", RegexOption.IGNORE_CASE),
+            AskKind.CALL to Regex("\\b(call|dial)\\b|कॉल", RegexOption.IGNORE_CASE),
+            AskKind.POST to Regex("\\b(post|publish|share|comment)\\b|पोस्ट|शेयर", RegexOption.IGNORE_CASE),
+            AskKind.SEND to Regex("\\b(send|reply|submit)\\b|भेज|सेंड|सबमिट", RegexOption.IGNORE_CASE),
         )
         private val agreeWords = Regex("\\b(ok|okay|yes|continue|proceed|accept|agree|done|next)\\b|स्वीकार|ठीक है|जारी रखें|हाँ|हां", RegexOption.IGNORE_CASE)
     }

@@ -12,6 +12,8 @@ import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.WindowManager
+import dev.phonepilot.core.Approval
+import dev.phonepilot.core.AskKind
 import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.Session
 import dev.phonepilot.core.TaskState
@@ -41,9 +43,10 @@ class VoiceModeTest {
     private val session = Session()
     private val spoken = mutableListOf<String>()
     private var ended = false
+    private var nameOnly = false
     private var caption = ""
     private val mode = VoiceMode(
-        context, session, { "hi-IN" }, { _, text -> caption = text },
+        context, session, { "hi-IN" }, { nameOnly }, { _, text -> caption = text },
         { text, done -> spoken += text; done() }, {}, { ended = true },
     )
 
@@ -103,30 +106,105 @@ class VoiceModeTest {
         assertEquals(VoiceState.LISTENING, mode.state)
     }
 
-    @Test fun questionsAreAnsweredByVoice() {
+    private fun ask(question: Question) {
         hear("राहुल को मैसेज लिखो")
         session.take(0)
         mode.taskStarted()
-        val answer = CompletableFuture<String?>()
-        mode.asked("कौन सा राहुल?", true, answer)
+        mode.asked(question)
         settle(1000)
+    }
+
+    private fun send() = Question.YesNo(Approval(AskKind.SEND, "WhatsApp", "Send", "मैं लेट आऊँगा", "राहुल"), CompletableFuture())
+
+    @Test fun questionsAreAnsweredByVoice() {
+        val question = Question.Open("कौन सा राहुल?", CompletableFuture())
+        ask(question)
         hear("राहुल शर्मा")
-        assertEquals("राहुल शर्मा", answer.get())
+        assertEquals("राहुल शर्मा", question.answer.get())
         assertEquals(VoiceState.WORKING, mode.state)
         assertTrue(session.isRunning())
     }
 
-    @Test fun approvalsNeedATap() {
-        hear("मैसेज भेजो")
-        session.take(0)
-        mode.taskStarted()
-        val answer = CompletableFuture<String?>()
-        mode.asked("WhatsApp: tap \"Send\"?", false, answer)
-        settle(10_000)
-        assertFalse(answer.isDone)
+    @Test fun aSpokenYesSends() {
+        val question = send()
+        ask(question)
+        assertEquals("WhatsApp: राहुल को “मैं लेट आऊँगा” भेजूँ?", spoken.last())
+        assertEquals(VoiceState.LISTENING, mode.state)
+        hear("हाँ भेज दो")
+        assertEquals("yes", question.answer.get())
         assertEquals(VoiceState.WORKING, mode.state)
-        mode.tap()
-        assertEquals(TaskState.STOPPED, session.state.value.task?.state)
+    }
+
+    @Test fun aSpokenNoDoesNotSend() {
+        val question = send()
+        ask(question)
+        hear("नहीं रुको")
+        assertTrue(question.answer.isDone)
+        assertEquals(null, question.answer.get())
+    }
+
+    @Test fun unclearWordsAreNotAYes() {
+        val question = send()
+        ask(question)
+        hear("आज मौसम अच्छा है")
+        settle(1000)
+        assertEquals("हाँ या नहीं?", spoken.last())
+        hear("क्या")
+        settle(1000)
+        hear("पता नहीं चला यार") // Contains a no.
+        assertEquals(null, question.answer.get())
+        val other = send()
+        mode.asked(other)
+        settle(1000)
+        repeat(3) { hear("कुछ और"); settle(1000) }
+        assertFalse(other.answer.isDone) // Left for a tap.
+        assertEquals(VoiceState.WORKING, mode.state)
+    }
+
+    @Test fun ignoredTalkIsNotAnswered() {
+        hear("मम्मी खाना बन गया")
+        val task = session.take(0)!!
+        mode.taskStarted()
+        session.event(task.id, "ignored", "")
+        mode.taskEnded(TaskState.IGNORED)
+        settle()
+        assertEquals(emptyList<String>(), spoken)
+        assertEquals(VoiceState.LISTENING, mode.state)
+    }
+
+    @Test fun canListenOnlyToItsName() {
+        nameOnly = true
+        hear("YouTube खोलो")
+        settle(1000)
+        assertEquals(null, session.state.value.task)
+        assertEquals(VoiceState.LISTENING, mode.state)
+        hear("पायलट YouTube खोलो")
+        assertEquals("YouTube खोलो", session.state.value.task?.prompt)
+        assertTrue(session.state.value.task!!.addressed)
+    }
+
+    @Test fun showsWhatIsBeingDone() {
+        hear("YouTube खोलो")
+        mode.taskStarted()
+        mode.doing("YouTube खोल रहा हूँ")
+        assertEquals("YouTube खोल रहा हूँ", caption)
+    }
+
+    @Test fun pointerPicture() {
+        val pointer = Pointer(context, context.getSystemService(WindowManager::class.java))
+        val bitmap = Bitmap.createBitmap(1233, 1000, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap).apply { drawColor(android.graphics.Color.rgb(225, 230, 235)) }
+        pointer.layout(0, 0, 1233, 1000)
+        listOf(Triple(300, 200, "“Search” दबा रहा हूँ"), Triple(1180, 600, "“मैं लेट आऊँगा” लिख रहा हूँ"), Triple(500, 960, "सोच रहा हूँ")).forEach { (x, y, text) ->
+            pointer.say(text)
+            pointer.moveTo(x, y, click = true)
+            settle(Pointer.MOVE_MS + 200)
+            pointer.draw(canvas)
+            settle(1000)
+        }
+        File("build/screens").mkdirs()
+        File("build/screens/pointer.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        pointer.remove()
     }
 
     @Test fun theButtonWorksAfterATaskThatFailedAtOnce() {

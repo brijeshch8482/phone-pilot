@@ -59,7 +59,8 @@ fun SetupGuide(app: PilotApp) {
         }
     }
     val controlOn = control == ControlState.ON
-    val claude = installed && account != AccountType.NONE
+    val agent by app.account.agent.collectAsState()
+    val ready = agent in installed && account != AccountType.NONE
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.guide_title), style = MaterialTheme.typography.titleLarge)
@@ -77,7 +78,7 @@ fun SetupGuide(app: PilotApp) {
             Button({ askBackground(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_battery_button)) }
         }
         // Does not wait for step 2, which some phones refuse, and never hides a running download.
-        Step(3, R.string.guide_claude, claude, open = controlOn || install !is InstallState.Missing) { ClaudeSetup(app) }
+        Step(3, R.string.guide_claude, ready, open = controlOn || install !is InstallState.Missing) { AgentSetup(app) }
     }
 }
 

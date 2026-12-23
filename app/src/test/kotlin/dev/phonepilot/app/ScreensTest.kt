@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
+import dev.phonepilot.core.Agent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,15 +61,23 @@ class ScreensTest {
         picture("guide-2-battery")
 
         app.linux.state.value = InstallState.Failed(app.getString(R.string.no_internet))
-        rule.onNodeWithText("Try again").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Install ChatGPT").performScrollTo().assertIsDisplayed()
         picture("guide-3-no-internet")
-        app.linux.installed.value = true
+        app.linux.installed.value = setOf(Agent.CLAUDE)
         app.linux.state.value = InstallState.Ready
-        rule.onNodeWithText("Sign in with subscription").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Sign in with Claude subscription").performScrollTo().assertIsDisplayed()
         picture("guide-3-sign-in")
         app.account.type.value = AccountType.SUBSCRIPTION
         rule.onNodeWithText("Claude is ready").assertIsDisplayed()
         picture("ready")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        picture("settings-claude")
+        app.linux.installed.value = Agent.entries.toSet()
+        app.settings.chatGpt = true
+        rule.onNodeWithText("ChatGPT").performClick()
+        rule.onNodeWithText("Using your ChatGPT subscription").assertIsDisplayed()
+        assertTrue(app.launcher.ready && app.launcher.agent == Agent.CODEX)
+        picture("settings-chatgpt")
     }
 
     @Test @Config(qualifiers = "+hi")

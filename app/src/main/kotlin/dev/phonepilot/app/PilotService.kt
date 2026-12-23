@@ -6,11 +6,12 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityEvent
-import dev.phonepilot.core.ClaudeRunner
+import dev.phonepilot.core.AgentRunner
 import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.PhoneTools
 import dev.phonepilot.core.PilotServer
 import dev.phonepilot.core.Policy
+import dev.phonepilot.core.Step
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +30,7 @@ class PilotService : AccessibilityService() {
 
     private var scope: CoroutineScope? = null
     private var server: PilotServer? = null
-    private var runner: ClaudeRunner? = null
+    private var runner: AgentRunner? = null
     private var overlay: Overlay? = null
     private var tts: TextToSpeech? = null
     private var voice: VoiceMode? = null
@@ -46,7 +47,7 @@ class PilotService : AccessibilityService() {
             app.control.value = ControlState.ERROR
             return
         }
-        runner = ClaudeRunner(app.session, app.launcher, { "http://127.0.0.1:${server.boundPort}/mcp" }, { token }).apply { start() }
+        runner = AgentRunner(app.session, app.launcher, { "http://127.0.0.1:${server.boundPort}/mcp" }, { token }, { app.voice.value }).apply { start() }
         this.server = server
         app.control.value = ControlState.ON
 
@@ -55,6 +56,8 @@ class PilotService : AccessibilityService() {
             app.session.state.map { it.task?.active == true }.distinctUntilChanged().collect { active ->
                 if (!active) overlay.dismissPrompt()
                 overlay.showStop(active && voice == null)
+                overlay.showPointer(active)
+                if (active) show(Step.THINK)
                 if (active) voice?.taskStarted() else app.session.state.value.task?.let { voice?.taskEnded(it.state) }
             }
         }
@@ -76,7 +79,7 @@ class PilotService : AccessibilityService() {
         if (voice != null) return
         overlay.showBubble({ voice?.tap() }) { app.stopVoice(closeApp = true) }
         val mode = VoiceMode(
-            this, app.session, { app.settings.voiceLanguage }, { state, text -> overlay.updateBubble(state, text) },
+            this, app.session, { app.settings.voiceLanguage }, { app.settings.nameOnly }, { state, text -> overlay.updateBubble(state, text) },
             ::say, { tts?.stop() }, { app.stopVoice(closeApp = true) },
         )
         voice = mode
@@ -89,6 +92,21 @@ class PilotService : AccessibilityService() {
         voice?.close()
         voice = null
         overlay.hideBubble()
+    }
+
+    /** Shows on the pointer and on the floating button what is being done. Called from any thread. */
+    fun show(step: Step, label: String = "") {
+        val text = stepText(this, step, label)
+        mainExecutor.execute {
+            overlay?.label(text)
+            voice?.doing(text)
+        }
+    }
+
+    /** Moves the pointer and waits until it is there. Not for the main thread. */
+    fun point(x: Int, y: Int, click: Boolean) {
+        mainExecutor.execute { overlay?.point(x, y, click) }
+        Thread.sleep(Pointer.MOVE_MS)
     }
 
     /** Runs a gesture that must not hit the floating button. */

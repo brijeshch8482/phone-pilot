@@ -99,6 +99,19 @@ class PolicyTest {
         assertFalse(VoiceWords.endsVoiceMode("टॉर्च बंद करो"))
     }
 
+    @Test fun understandsYesAndNo() {
+        listOf("हाँ", "हां भेज दो", "भेज दो ना", "yes", "haan bhej do", "ओके", "जी हाँ कर दो", "Yes, send it.").forEach { assertEquals(it, true, VoiceWords.yesOrNo(it)) }
+        listOf("नहीं", "हाँ नहीं रुको", "मत भेजो", "no", "nahi", "ना", "अभी नहीं", "don't send").forEach { assertEquals(it, false, VoiceWords.yesOrNo(it)) }
+        listOf("", "किसको भेज रहे हो", "क्या भेजो", "बदल के भेजो", "ok but change it", "कौन है", "आज मौसम कैसा है", "हाँ तो मैं कह रहा था कि कल हम लोग बाजार जाएंगे").forEach { assertEquals(it, null, VoiceWords.yesOrNo(it)) }
+    }
+
+    @Test fun knowsItsName() {
+        assertEquals("YouTube खोलो", VoiceWords.afterName("पायलट YouTube खोलो"))
+        assertEquals("open the clock", VoiceWords.afterName("Hey Pilot, open the clock"))
+        assertEquals("", VoiceWords.afterName("ओके पायलट"))
+        listOf("YouTube खोलो", "pilots are flying", "वो पायलट है").forEach { assertEquals(it, null, VoiceWords.afterName(it)) }
+    }
+
     @Test fun enterAsksUnlessSearching() {
         val field = Element(1, "EditText", "hi", Rect(0, 0, 1, 1), viewId = "a:id/entry", editable = true, focused = true)
         assertTrue(policy.enter(screen(field)) is Decision.Ask)

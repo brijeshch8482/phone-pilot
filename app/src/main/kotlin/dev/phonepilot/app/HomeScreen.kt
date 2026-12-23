@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.phonepilot.core.Agent
 import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.LogEntry
 import dev.phonepilot.core.TaskState
@@ -66,7 +67,8 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
     val control by app.control.collectAsState()
     val installed by app.linux.installed.collectAsState()
     val account by app.account.type.collectAsState()
-    val claude = installed && account != AccountType.NONE
+    val agent by app.account.agent.collectAsState()
+    val ready = agent in installed && account != AccountType.NONE
     val task = state.task?.takeIf { it.active }
 
     Scaffold(
@@ -80,13 +82,13 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
         },
         bottomBar = {
             Column {
-                if (control == ControlState.ON && claude) VoiceButton(app)
-                CommandBar(enabled = control == ControlState.ON && claude && task == null, running = task != null, onStop = app.session::stop) { app.session.submit(it) }
+                if (control == ControlState.ON && ready) VoiceButton(app)
+                CommandBar(enabled = control == ControlState.ON && ready && task == null, running = task != null, onStop = app.session::stop) { app.session.submit(it) }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (control == ControlState.ON && claude) Status()
+            if (control == ControlState.ON && ready) Status(agent)
             if (task != null) {
                 Text(
                     stringResource(if (task.steps == 0 || task.state == TaskState.QUEUED) R.string.starting else R.string.working),
@@ -96,7 +98,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             when {
-                !claude || control != ControlState.ON -> SetupGuide(app)
+                !ready || control != ControlState.ON -> SetupGuide(app)
                 state.log.isNotEmpty() -> History(state.log)
                 else -> Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(stringResource(R.string.empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -107,7 +109,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
 }
 
 @Composable
-private fun Status() {
+private fun Status(agent: Agent) {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(16.dp),
@@ -115,7 +117,7 @@ private fun Status() {
     ) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             StatusLine(true, R.string.control_on)
-            StatusLine(true, R.string.claude_on)
+            StatusLine(true, if (agent == Agent.CLAUDE) R.string.claude_on else R.string.gpt_on)
         }
     }
 }

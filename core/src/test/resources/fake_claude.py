@@ -9,14 +9,20 @@ def rpc(method, params, n=[0]):
     return json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r))["result"]
 def tool(name, **args): return rpc("tools/call", {"name": name, "arguments": args})
 def out(**m): print(json.dumps(m), flush=True)
-task = sys.stdin.read()
 rpc("initialize", {"protocolVersion": "2025-06-18"})
-assert len(rpc("tools/list", {})["tools"]) >= 10
-if task == "crash": sys.exit("boom")
-if task == "slow": time.sleep(60)
-tool("open_app", app="YouTube")
-tool("type_text", ref=1, text=task)
-r = tool("press_key", key="enter")
-out(type="assistant", message={"content": [{"type": "text", "text": "Searching"}]})
-out(type="assistant", message={"content": [{"type": "text", "text": "Final"}]})
-out(type="result", subtype="success", is_error=False, result="Final " + str("Results for " + task in r["content"][0]["text"]))
+assert len(rpc("tools/list", {})["tools"]) >= 11
+for turn, line in enumerate(sys.stdin, 1):
+    text = json.loads(line)["message"]["content"]
+    task = text.splitlines()[-1].split(": ", 1)[1]
+    if task == "crash": sys.exit("boom")
+    if task == "slow": time.sleep(60)
+    if task == "chatter":
+        out(type="result", subtype="success", is_error=False, result="[IGNORE]")
+        continue
+    tool("open_app", app="YouTube")
+    r = tool("type_text", ref=1, text=task, submit=True)
+    out(type="assistant", message={"content": [{"type": "text", "text": "Searching"}]})
+    out(type="assistant", message={"content": [{"type": "text", "text": "Final"}]})
+    ok = "Results for " + task in r["content"][0]["text"]
+    out(type="result", subtype="success", is_error=False, result=f"Final {ok}, turn {turn}, earlier {'Earlier' in text}")
+    if task == "leave": sys.exit(0)

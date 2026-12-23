@@ -3,6 +3,7 @@ package dev.phonepilot.app
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import dev.phonepilot.core.Agent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -16,53 +17,93 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-enum class AccountType { NONE, SUBSCRIPTION, API_KEY }
+enum class AccountType { NONE, SUBSCRIPTION, API_KEY, CHATGPT }
 
-/** Which Claude account runs the tasks. Subscription sign-ins are kept by Claude Code itself. */
+/** Which agent runs the tasks, and with which account. The agents keep their subscription sign-ins themselves. */
 class Account(private val settings: Settings, private val linux: LinuxEnv) {
-    val type = MutableStateFlow(settings.account)
+    val agent = MutableStateFlow(settings.agent)
 
-    private fun use(value: AccountType) {
-        settings.account = value
-        type.value = value
+    /** How the chosen agent is signed in. */
+    val type = MutableStateFlow(current())
+
+    /** Counts sign-ins, so that an agent that still runs with the old account is replaced. */
+    @Volatile
+    var changes = 0
+        private set
+
+    private fun current() = when {
+        settings.agent == Agent.CLAUDE -> settings.account
+        settings.chatGpt -> AccountType.CHATGPT
+        else -> AccountType.NONE
+    }
+
+    private fun update() {
+        changes++
+        agent.value = settings.agent
+        type.value = current()
+    }
+
+    fun choose(value: Agent) {
+        settings.agent = value
+        update()
     }
 
     fun useKey(key: String) {
         settings.sealedKey = seal(key.trim())
-        use(AccountType.API_KEY)
+        settings.account = AccountType.API_KEY
+        choose(Agent.CLAUDE)
     }
 
-    /** Asks Claude Code whether a subscription is signed in, and switches to it if so. */
-    suspend fun checkSubscription(): Boolean = withContext(Dispatchers.IO) {
+    /** Asks the agent whether a subscription is signed in, and switches to it if so. */
+    suspend fun checkSubscription(agent: Agent): Boolean = withContext(Dispatchers.IO) {
+        val program = LinuxEnv.program(agent)
         val signedIn = try {
-            val output = linux.capture(listOf("/${LinuxEnv.CLAUDE}", "auth", "status", "--json")).second
-            JSONObject(output.substring(output.indexOf('{').coerceAtLeast(0))).optBoolean("loggedIn")
+            if (agent == Agent.CODEX) {
+                val (code, output) = linux.capture(listOf(program, "login", "status"))
+                code == 0 && "ChatGPT" in output
+            } else {
+                val output = linux.capture(listOf(program, "auth", "status", "--json")).second
+                JSONObject(output.substring(output.indexOf('{').coerceAtLeast(0))).optBoolean("loggedIn")
+            }
         } catch (_: IOException) {
             false
         } catch (_: JSONException) {
             false
         }
         if (signedIn) {
-            settings.sealedKey = null
-            use(AccountType.SUBSCRIPTION)
+            if (agent == Agent.CODEX) settings.chatGpt = true
+            else {
+                settings.sealedKey = null
+                settings.account = AccountType.SUBSCRIPTION
+            }
+            choose(agent)
         }
         signedIn
     }
 
+    /** Signs the chosen agent out. The other one keeps its account. */
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val was = type.value
-        use(AccountType.NONE)
-        settings.sealedKey = null
-        if (was == AccountType.SUBSCRIPTION) {
-            try {
-                linux.capture(listOf("/${LinuxEnv.CLAUDE}", "auth", "logout"))
-            } catch (_: IOException) {
-                // Nothing is signed in as far as this app is concerned.
-            }
+        val program = LinuxEnv.program(agent.value)
+        if (was == AccountType.CHATGPT) settings.chatGpt = false
+        else {
+            settings.account = AccountType.NONE
+            settings.sealedKey = null
+        }
+        update()
+        val command = when (was) {
+            AccountType.CHATGPT -> listOf(program, "logout")
+            AccountType.SUBSCRIPTION -> listOf(program, "auth", "logout")
+            else -> return@withContext
+        }
+        try {
+            linux.capture(command)
+        } catch (_: IOException) {
+            // Nothing is signed in as far as this app is concerned.
         }
     }
 
-    /** What Claude Code needs in its environment for the current account. */
+    /** What the agent needs in its environment for the current account. */
     fun environment(): Map<String, String> {
         if (type.value != AccountType.API_KEY) return emptyMap()
         val key = settings.sealedKey?.let(::unseal) ?: throw IOException("The saved API key can't be read. Enter it again in Settings.")

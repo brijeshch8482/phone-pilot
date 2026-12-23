@@ -41,11 +41,12 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
+import dev.phonepilot.core.Agent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-/** Runs `claude auth login` in a terminal, and closes itself once the sign-in worked. */
-class LoginTerminal(private val app: PilotApp) : TerminalSessionClient {
+/** Runs the sign-in of [agent] in a terminal, and closes itself once it worked. */
+class LoginTerminal(private val app: PilotApp, val agent: Agent) : TerminalSessionClient {
     enum class State { RUNNING, CHECKING, FAILED }
 
     val state = MutableStateFlow(State.RUNNING)
@@ -55,7 +56,7 @@ class LoginTerminal(private val app: PilotApp) : TerminalSessionClient {
     val session: TerminalSession
 
     init {
-        val command = app.linux.command(listOf("/${LinuxEnv.CLAUDE}", "auth", "login", "--claudeai")).toTypedArray()
+        val command = app.linux.command(listOf(LinuxEnv.program(agent)) + if (agent == Agent.CLAUDE) listOf("auth", "login", "--claudeai") else listOf("login")).toTypedArray()
         val env = app.linux.environment().map { "${it.key}=${it.value}" }.toTypedArray()
         session = TerminalSession(command[0], app.filesDir.path, command, env, 500, this)
     }
@@ -83,8 +84,10 @@ class LoginTerminal(private val app: PilotApp) : TerminalSessionClient {
         state.value = State.CHECKING
         val worked = finishedSession.exitStatus == 0
         app.scope.launch {
-            if (worked && app.account.checkSubscription()) {
+            if (worked && app.account.checkSubscription(agent)) {
                 if (app.login.value === this@LoginTerminal) app.closeLogin()
+                // The browser may still be in front.
+                app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } else {
                 state.value = State.FAILED
             }
@@ -114,7 +117,7 @@ class LoginTerminal(private val app: PilotApp) : TerminalSessionClient {
 
     private companion object {
         const val TAG = "LoginTerminal"
-        val SIGN_IN_LINK = Regex("https://(?:[a-z.]+\\.)?(?:claude\\.ai|claude\\.com|anthropic\\.com)/[^\\s\"'<>]*oauth[^\\s\"'<>]*")
+        val SIGN_IN_LINK = Regex("https://(?:[a-z.]+\\.)?(?:claude\\.ai|claude\\.com|anthropic\\.com|openai\\.com)/[^\\s\"'<>]*oauth[^\\s\"'<>]*")
     }
 }
 
@@ -124,25 +127,26 @@ fun LoginScreen(app: PilotApp, terminal: LoginTerminal) {
     val state by terminal.state.collectAsState()
     val link by terminal.link.collectAsState()
     val context = LocalContext.current
+    val claude = terminal.agent == Agent.CLAUDE
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.login_title)) },
+            title = { Text(stringResource(if (claude) R.string.login_title else R.string.login_title_gpt)) },
             navigationIcon = { IconButton(app::closeLogin) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) } },
         )
     }) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             when (state) {
                 LoginTerminal.State.RUNNING -> {
-                    Text(stringResource(R.string.login_help))
+                    Text(stringResource(if (claude) R.string.login_help else R.string.login_help_gpt))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ link?.let { open(context, it) } }, enabled = link != null) { Text(stringResource(R.string.open_signin)) }
-                        OutlinedButton(terminal::paste, enabled = link != null) { Text(stringResource(R.string.paste_code)) }
+                        if (claude) OutlinedButton(terminal::paste, enabled = link != null) { Text(stringResource(R.string.paste_code)) }
                     }
                 }
                 LoginTerminal.State.CHECKING -> Text(stringResource(R.string.login_checking))
                 LoginTerminal.State.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.login_failed), Modifier.weight(1f))
-                    Button(app::openLogin) { Text(stringResource(R.string.retry)) }
+                    Button({ app.openLogin(terminal.agent) }) { Text(stringResource(R.string.retry)) }
                 }
             }
             // A new terminal needs a new view.

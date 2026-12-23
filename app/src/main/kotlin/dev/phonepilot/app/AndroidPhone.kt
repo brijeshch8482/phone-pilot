@@ -3,9 +3,11 @@ package dev.phonepilot.app
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Display
@@ -20,6 +22,7 @@ import dev.phonepilot.core.Key
 import dev.phonepilot.core.Phone
 import dev.phonepilot.core.Rect
 import dev.phonepilot.core.Screen
+import dev.phonepilot.core.Step
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -144,25 +147,34 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
     }
 
     override fun tap(screen: Screen, element: Element, long: Boolean): Boolean {
+        service.point(element.bounds.centerX, element.bounds.centerY, click = true)
         val node = live(screen, element) ?: return false
         val direct = if (long) node.isLongClickable else node.isClickable
         val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
         if (direct && node.performAction(action)) return true
         val now = bounds(node)
         // A gesture lands on whatever is there, so only use it where the element was approved.
-        return now == element.bounds && tapAt(now.centerX, now.centerY, long)
+        return now == element.bounds && press(now.centerX, now.centerY, long)
     }
 
-    override fun tapAt(x: Int, y: Int, long: Boolean) =
+    override fun tapAt(x: Int, y: Int, long: Boolean): Boolean {
+        service.point(x, y, click = true)
+        return press(x, y, long)
+    }
+
+    private fun press(x: Int, y: Int, long: Boolean) =
         gesture(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, if (long) 700 else 60)
 
-    override fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = gesture(
-        Path().apply {
-            moveTo(x1.toFloat(), y1.toFloat())
-            lineTo(x2.toFloat(), y2.toFloat())
-        },
-        durationMs,
-    )
+    override fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): Boolean {
+        service.point(x2, y2, click = false)
+        return gesture(
+            Path().apply {
+                moveTo(x1.toFloat(), y1.toFloat())
+                lineTo(x2.toFloat(), y2.toFloat())
+            },
+            durationMs,
+        )
+    }
 
     private fun gesture(path: Path, durationMs: Long): Boolean {
         val done = CountDownLatch(1)
@@ -179,6 +191,7 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
     }
 
     override fun setText(screen: Screen, element: Element, text: String): Boolean {
+        service.point(element.bounds.centerX, element.bounds.centerY, click = true)
         val node = live(screen, element) ?: return false
         if (!node.isEditable || node.isPassword) return false
         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
@@ -204,14 +217,47 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
     override fun openApp(packageName: String): Boolean {
         val intent = service.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
-        // Slow phones need a moment before the new window appears.
-        val deadline = SystemClock.uptimeMillis() + 8000
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (activeRoot()?.packageName == packageName) return true
-            Thread.sleep(150)
-        }
+        waitFor(packageName)
         return true
     }
+
+    /** Slow phones need a moment before the new window appears. */
+    private fun waitFor(packageName: String) {
+        val deadline = SystemClock.uptimeMillis() + 8000
+        while (SystemClock.uptimeMillis() < deadline && activeRoot()?.packageName != packageName) Thread.sleep(100)
+    }
+
+    override fun search(where: String, query: String): Boolean {
+        val words = Uri.encode(query)
+        val intents = when (where) {
+            "youtube" -> listOf(
+                Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", query),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$words")),
+            )
+            "maps" -> listOf(
+                Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$words")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$words")),
+            )
+            else -> listOf(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$words")))
+        }
+        for (intent in intents) {
+            val target = intent.resolveActivity(service.packageManager)?.packageName ?: continue
+            try {
+                service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                continue
+            }
+            // "android" is the list of apps to choose from.
+            if (target != "android") waitFor(target)
+            Thread.sleep(700) // Results come from the internet.
+            return true
+        }
+        return false
+    }
+
+    override fun show(step: Step, label: String) = service.show(step, label)
 
     override fun screenshot(): ByteArray? {
         if (!settings.screenshots) return null
@@ -241,7 +287,7 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
 
     override fun settle() {
         val start = SystemClock.uptimeMillis()
-        Thread.sleep(400)
-        while (SystemClock.uptimeMillis() - start < 4000 && SystemClock.uptimeMillis() - service.lastUiChange < 350) Thread.sleep(50)
+        Thread.sleep(250)
+        while (SystemClock.uptimeMillis() - start < 3000 && SystemClock.uptimeMillis() - service.lastUiChange < 250) Thread.sleep(40)
     }
 }

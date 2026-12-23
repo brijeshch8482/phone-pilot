@@ -33,12 +33,14 @@ class FakePhone : Phone {
     override fun apps() = listOf(AppInfo("YouTube", "com.google.android.youtube"), AppInfo("WhatsApp", "com.whatsapp"), AppInfo("PhonePe", "com.phonepe.app"))
     override fun openApp(packageName: String): Boolean { pkg = packageName; return did("open $packageName") }
     override fun screenshot(): ByteArray? = null
+    override fun search(where: String, query: String): Boolean { pkg = "com.google.android.youtube"; typed = query; done += "ENTER"; return true }
     override fun settle() = Unit
 }
 
 class FakePrompter(var approve: Boolean = false, var answer: String? = null) : Prompter {
     val asked = mutableListOf<String>()
     var onAsk: () -> Unit = {}
-    override fun approve(question: String): Boolean { asked += question; onAsk(); return approve }
+    val approvals = mutableListOf<Approval>()
+    override fun approve(approval: Approval): Boolean { asked += approval.question; approvals += approval; onAsk(); return approve }
     override fun ask(question: String): String? { asked += question; return answer }
 }

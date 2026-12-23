@@ -98,4 +98,18 @@ class PhoneToolsTest {
             assertEquals(405, status("Authorization" to "Bearer secret"))
         } finally { server.close() }
     }
+
+    @Test fun aQuestionSaysWhatIsSent() {
+        session.submit("t"); session.take(0)
+        phone.pkg = "com.whatsapp"
+        phone.typed = "मैं लेट आऊँगा"
+        fun json(vararg p: Pair<String, Any>) = kotlinx.serialization.json.JsonObject(p.associate { (k, v) ->
+            k to if (v is Int) kotlinx.serialization.json.JsonPrimitive(v) else kotlinx.serialization.json.JsonPrimitive(v.toString())
+        })
+        tools.call("get_screen", json())
+        tools.call("tap", json("ref" to 2))
+        val asked = prompter.approvals.single()
+        assertEquals(AskKind.SEND, asked.kind)
+        assertEquals("मैं लेट आऊँगा", asked.message)
+    }
 }

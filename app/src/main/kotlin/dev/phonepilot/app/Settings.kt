@@ -3,6 +3,7 @@ package dev.phonepilot.app
 import android.content.Context
 import android.util.Base64
 import androidx.core.content.edit
+import dev.phonepilot.core.Agent
 import java.security.SecureRandom
 
 class Settings(context: Context) {
@@ -33,6 +34,24 @@ class Settings(context: Context) {
         get() = prefs.getString("voice_language", "hi-IN").orEmpty()
         set(v) = prefs.edit { putString("voice_language", v) }
 
+    var nameOnly: Boolean
+        get() = prefs.getBoolean("name_only", false)
+        set(v) = prefs.edit { putBoolean("name_only", v) }
+
+    var agent: Agent
+        get() = if (prefs.getString("agent", null) == Agent.CODEX.name) Agent.CODEX else Agent.CLAUDE
+        set(v) = prefs.edit { putString("agent", v.name) }
+
+    /** Whether ChatGPT is signed in. */
+    var chatGpt: Boolean
+        get() = prefs.getBoolean("chatgpt", false)
+        set(v) = prefs.edit { putBoolean("chatgpt", v) }
+
+    /** The ChatGPT model, or empty for the one this app recommends. */
+    var gptModel: String
+        get() = prefs.getString("gpt_model", "").orEmpty()
+        set(v) = prefs.edit { putString("gpt_model", v) }
+
     var maxSteps: Int
         get() = prefs.getInt("steps", 60)
         set(v) = prefs.edit { putInt("steps", v) }
@@ -41,9 +60,9 @@ class Settings(context: Context) {
         get() = prefs.getString("blocked", "").orEmpty()
         set(v) = prefs.edit { putString("blocked", v) }
 
-    /** Empty for the account's default. */
+    /** A Claude model, [FAST], or empty for the account's default. */
     var model: String
-        get() = prefs.getString("model", "").orEmpty()
+        get() = prefs.getString("model", FAST).orEmpty()
         set(v) = prefs.edit { putString("model", v) }
 
     var account: AccountType
@@ -61,4 +80,9 @@ class Settings(context: Context) {
     }
 
     val blocked get() = blockedText.lines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+    companion object {
+        /** A quick model that thinks little. */
+        const val FAST = "fast"
+    }
 }

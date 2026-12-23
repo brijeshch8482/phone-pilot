@@ -4,7 +4,8 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import dev.phonepilot.core.ClaudeLauncher
+import dev.phonepilot.core.Agent
+import dev.phonepilot.core.AgentLauncher
 import dev.phonepilot.core.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,9 +55,9 @@ class PilotApp : Application() {
         account = Account(settings, linux)
     }
 
-    fun openLogin() {
+    fun openLogin(agent: Agent = account.agent.value) {
         login.value?.close()
-        login.value = LoginTerminal(this)
+        login.value = LoginTerminal(this, agent)
     }
 
     fun closeLogin() {
@@ -64,12 +65,24 @@ class PilotApp : Application() {
         login.value = null
     }
 
-    val launcher = object : ClaudeLauncher {
-        override val ready get() = linux.installed.value && account.type.value != AccountType.NONE
-        override val workDir get() = File(linux.home, "phone-pilot")
-        override val workDirForClaude = "/root/phone-pilot"
-        override val model get() = settings.model
-        override fun launch(args: List<String>) = linux.claude(args, account.environment())
+    /** Makes [agent] do the tasks, and starts what is still missing: the download or the sign-in. */
+    fun choose(agent: Agent) {
+        account.choose(agent)
+        if (agent !in linux.installed.value) linux.install(scope, agent)
+        else if (account.type.value == AccountType.NONE) openLogin(agent)
+    }
+
+    val launcher = object : AgentLauncher {
+        override val agent get() = account.agent.value
+        override val ready get() = agent in linux.installed.value && account.type.value != AccountType.NONE
+        // Codex keeps its sign-in and settings in one folder.
+        override val workDir get() = File(linux.home, if (agent == Agent.CODEX) LinuxEnv.CODEX_HOME else "phone-pilot")
+        override val workDirForAgent get() = "/root/" + workDir.name
+        override val model get() = if (agent == Agent.CODEX) settings.gptModel else settings.model.let { if (it == Settings.FAST) "sonnet" else it }
+        override val effort get() = if (agent == Agent.CODEX || settings.model == Settings.FAST) "low" else ""
+        override val identity get() = "$agent ${settings.model} ${settings.gptModel} ${account.type.value} ${account.changes}"
+        override fun launch(agent: Agent, args: List<String>, environment: Map<String, String>) =
+            linux.start(listOf(LinuxEnv.program(agent)) + args, account.environment() + environment)
         override fun kill(process: Process) = linux.kill(process)
     }
 }
