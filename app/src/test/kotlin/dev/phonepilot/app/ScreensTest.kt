@@ -70,6 +70,13 @@ class ScreensTest {
         app.account.type.value = AccountType.SUBSCRIPTION
         rule.onNodeWithText("Claude is ready").assertIsDisplayed()
         picture("ready")
+        app.session.submit("Open YouTube and search for Arijit Singh songs")
+        app.session.enqueue("Set an alarm for 6 in the morning")
+        app.session.enqueue("Tell Rahul that I will be late")
+        rule.onNodeWithText("2. Tell Rahul that I will be late").assertIsDisplayed()
+        picture("to-do")
+        app.session.stop()
+        app.session.clearLog()
         rule.onNodeWithContentDescription("Settings").performClick()
         picture("settings-claude")
         app.linux.installed.value = Agent.entries.toSet()

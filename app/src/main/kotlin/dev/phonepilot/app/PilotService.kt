@@ -8,6 +8,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityEvent
 import dev.phonepilot.core.AgentRunner
 import dev.phonepilot.core.EntryKind
+import dev.phonepilot.core.Orchestrator
 import dev.phonepilot.core.PhoneTools
 import dev.phonepilot.core.PilotServer
 import dev.phonepilot.core.Policy
@@ -31,6 +32,7 @@ class PilotService : AccessibilityService() {
     private var scope: CoroutineScope? = null
     private var server: PilotServer? = null
     private var runner: AgentRunner? = null
+    private var orchestrator: Orchestrator? = null
     private var overlay: Overlay? = null
     private var tts: TextToSpeech? = null
     private var voice: VoiceMode? = null
@@ -48,18 +50,22 @@ class PilotService : AccessibilityService() {
             return
         }
         runner = AgentRunner(app.session, app.launcher, { "http://127.0.0.1:${server.boundPort}/mcp" }, { token }, { app.voice.value }).apply { start() }
+        orchestrator = Orchestrator(app.session, app.launcher, { text -> mainExecutor.execute { voice?.say(text) } }, { app.voice.value }).apply { start() }
         this.server = server
         app.control.value = ControlState.ON
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { this.scope = it }
         scope.launch {
-            app.session.state.map { it.task?.active == true }.distinctUntilChanged().collect { active ->
-                if (!active) overlay.dismissPrompt()
+            // By task, as the next one may follow at once.
+            app.session.state.map { it.task?.takeIf { task -> task.active }?.id }.distinctUntilChanged().collect { id ->
+                val active = id != null
+                overlay.dismissPrompt()
                 overlay.showStop(active && voice == null)
                 if (active) show(Step.THINK)
-                if (active) voice?.taskStarted() else app.session.state.value.task?.let { voice?.taskEnded(it.state) }
+                if (active) voice?.taskStarted()
             }
         }
+        scope.launch { app.session.ended.collect { voice?.taskEnded(it.task.state, it.text) } }
         scope.launch {
             // Something the microphone heard may turn out not to be a task, so that shows only once work begins.
             app.session.state.map { it.task?.run { active && (!spoken || steps > 0) } == true }.distinctUntilChanged().collect { overlay.showPointer(it) }
@@ -82,12 +88,13 @@ class PilotService : AccessibilityService() {
         if (voice != null) return
         overlay.showBubble({ voice?.tap() }) { app.stopVoice(closeApp = true) }
         val mode = VoiceMode(
-            this, app.session, { app.settings.voiceLanguage }, { app.settings.nameOnly }, { app.settings.duringMusic }, { state, text -> overlay.updateBubble(state, text) },
+            this, app.session, { app.settings.voiceLanguage }, { app.settings.nameOnly }, { app.settings.duringMusic }, { app.settings.interruptible },
+            { text, since, addressed -> orchestrator?.hear(text, since, addressed) }, { state, text -> overlay.updateBubble(state, text) },
             ::say, { tts?.stop() }, { app.stopVoice(closeApp = true) },
         )
         voice = mode
         overlay.onQuestion = mode::asked
-        if (app.session.state.value.task?.active == true) mode.taskStarted() else mode.start()
+        mode.start()
     }
 
     private fun endVoice(overlay: Overlay) {
@@ -146,11 +153,13 @@ class PilotService : AccessibilityService() {
         voice?.close()
         voice = null
         runner?.close()
+        orchestrator?.close()
         server?.close()
         overlay?.close()
         tts?.shutdown()
         scope = null
         runner = null
+        orchestrator = null
         server = null
         overlay = null
         tts = null

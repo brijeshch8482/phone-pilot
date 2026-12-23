@@ -4,13 +4,13 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.5.1, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+> **Status:** version 0.6.0, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
 >
 > Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
-| Setup | Home | Settings |
+| Setup | Tasks and to-do list | Settings |
 |---|---|---|
-| <img src="docs/images/setup.png" width="240" alt="Setup guide with sign-in options for Claude and ChatGPT"> | <img src="docs/images/home.png" width="240" alt="Home screen with phone control on and voice mode available"> | <img src="docs/images/settings.png" width="240" alt="Settings with the choice of Claude or ChatGPT and a model"> |
+| <img src="docs/images/setup.png" width="240" alt="Setup guide with sign-in options for Claude and ChatGPT"> | <img src="docs/images/todo.png" width="240" alt="Home screen with a running task and a list of tasks to do next"> | <img src="docs/images/settings.png" width="240" alt="Settings with the choice of Claude or ChatGPT and a model"> |
 
 ## Contents
 
@@ -27,7 +27,9 @@ It runs entirely on the phone, without a computer. The reasoning is done by Clau
 ## Features
 
 - **Typed and spoken tasks** in Hindi and English. The app replies in the language of each command.
-- **Voice mode** with a floating button that stays on top of other apps and keeps listening between commands.
+- **Voice mode** with a floating button that stays on top of other apps and listens all the time, also while it works or speaks.
+- **To-do list.** Tasks given during another task are remembered and done one after another.
+- **Interruptible speech.** The app stops talking when you start.
 - **Speech filtering.** The app works out whether speech is meant for it and ignores other conversation.
 - **Spoken approval.** Before it sends, buys, deletes or calls, it asks aloud and accepts a spoken yes or no.
 - **On-screen pointer** that shows where it is tapping and what it is doing.
@@ -65,7 +67,7 @@ To update, install the new APK over the old one. Your sign-in and settings are k
 
 ### Voice mode
 
-Tap **Start voice mode**. The app moves to the background and a floating button appears. Speak a command, wait for the result, then speak the next one. The app remembers the conversation, so follow-ups such as "play the first one" work. A completed action is confirmed with a short "Done, OK", or its Hindi equivalent.
+Tap **Start voice mode**. The app moves to the background and a floating button appears. Speak a command, and speak the next one whenever you like. The app remembers the conversation, so follow-ups such as "play the first one" work. A completed action is confirmed with a short "Done, OK", or its Hindi equivalent.
 
 | Button color | State | Tap to |
 |---|---|---|
@@ -78,7 +80,21 @@ The button can be dragged anywhere. The cross ends voice mode, stops the task an
 
 **Approvals.** The app reads out what it is about to do, including the message and the recipient when it can identify them. If your answer is unclear it asks again, up to three times, and then waits for a tap. No answer within 90 seconds counts as no.
 
-**Continuous listening.** Voice mode listens until you pause it or turn it off. It can't hear commands while it is working or speaking, during calls, or while the screen is off, and it resumes by itself afterwards.
+**To-do list.** The phone has one screen, so tasks run one at a time. While one is running, an orchestrator agent listens and decides what to do with what you say:
+
+| You say | What happens |
+|---|---|
+| "Then set an alarm for six" | The task goes on the to-do list and runs next |
+| "No, write that I'll come tomorrow" | The running task is changed and started again |
+| "Leave out the songs" | That task is taken off the list |
+| "What are you doing?" | It answers, and the work goes on |
+| "Stop" | The running task ends and the list is cleared |
+
+The list is also shown in the app, where tasks can be added by typing and removed.
+
+**Interrupting.** Start talking and the app goes quiet and listens. It recognizes its own voice by the words it is saying.
+
+**Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards.
 
 **Music and video.** While sound is playing, start with the app's name, for example "Pilot, stop the music". This keeps song lyrics from being treated as commands.
 
@@ -91,6 +107,7 @@ The button can be dragged anywhere. The cross ends voice mode, stops the task an
 | Ask before every tap and text | Adds a confirmation to every tap and text entry in typed tasks |
 | Allow screenshots | Helps with apps whose screens can't be read as text |
 | Only when I say "Pilot" | Accepts only spoken commands that start with the name |
+| Stop talking when I speak | Turn it off if the app interrupts itself |
 | Listen while music plays | Turn it off if listening interrupts your music |
 | Voice language | The Hindi option also understands English |
 | Blocked apps | Shows the blocked apps on your phone and lets you add more |
@@ -103,7 +120,7 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 - **Approval for risky actions.** Sending, deleting, buying, calling, installing and similar actions need your approval, as do buttons without a name. The app writes the question from what is on the screen; the model does not.
 - **Blocked apps and pages.** Known banking, payment, password-manager, settings and terminal apps and the Play Store are blocked. Bank and payment pages are blocked in common browsers while the address bar is visible.
 - **Redaction.** Password fields, card numbers and one-time codes are removed before screen text is sent.
-- **Limited tools.** Claude and ChatGPT receive the phone tools only, with no shell, file or web access.
+- **Limited tools.** The worker agent receives the phone tools only, with no shell, file or web access. The orchestrator has no tools at all.
 - **Local server.** The server that provides the tools accepts connections from this phone only and requires a secret that changes each time it starts.
 - **Credentials.** An API key is stored encrypted. Subscription sign-ins are kept by Claude Code and Codex in the app's private storage.
 
@@ -130,6 +147,7 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 | Phone control turns itself off | Set the app's battery use to Unrestricted and lock the app in the recent apps list |
 | An app's screen can't be read | Turn on **Allow screenshots** in Settings |
 | Voice mode reacts to other conversations | Turn on **Only when I say "Pilot"** |
+| The app stops in the middle of its own sentence | Turn off **Stop talking when I speak** |
 | Music keeps pausing in voice mode | Turn off **Listen while music plays** |
 
 To remove everything, uninstall the app.
@@ -138,9 +156,12 @@ To remove everything, uninstall the app.
 
 ```mermaid
 flowchart LR
-    User["Typed or spoken task"] --> Session["Task session"]
-    Session --> Agent["Claude Code or Codex<br>in a small Ubuntu system"]
+    User["Typed or spoken task"] --> Session["Current task and to-do list"]
+    Speech["Speech during a task"] --> Listener["Orchestrator agent<br>without phone tools"]
+    Listener --> Session
+    Session --> Agent["Worker agent: Claude Code or Codex<br>in a small Ubuntu system"]
     Agent <--> Cloud["Claude or ChatGPT"]
+    Listener <--> Cloud
     Agent --> Server["Local tool server"]
     Server --> Policy["Safety rules and approval"]
     Policy --> Service["Accessibility service"]
@@ -171,7 +192,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.5.1`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.0`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ## License
 

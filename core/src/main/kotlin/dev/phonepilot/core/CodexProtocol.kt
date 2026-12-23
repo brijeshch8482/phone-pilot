@@ -19,9 +19,13 @@ object CodexProtocol {
         "skill_mcp_dependency_install", "workspace_dependencies", "statsig_gates",
     )
 
-    fun arguments(folder: String) = buildList {
+    /** For an agent without the phone tools, with its instructions in [prompt]. */
+    fun plainArguments(folder: String, prompt: String) = arguments(folder, listOf("-c", "mcp_servers.phone.enabled=false", "-c", "model_instructions_file=\"$folder/$prompt\""))
+
+    fun arguments(folder: String, extra: List<String> = emptyList()) = buildList {
         addAll(listOf("exec", "--json", "--ephemeral", "--skip-git-repo-check", "--strict-config", "--ignore-rules"))
         off.forEach { addAll(listOf("--disable", it)) }
+        addAll(extra)
         addAll(listOf("-C", folder, "-"))
     }
 

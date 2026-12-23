@@ -118,4 +118,11 @@
     <string name="voice_wait">Listens again soon</string>
     <string name="set_music">Listen while music plays</string>
     <string name="set_music_info">While music or a video plays, start with the name, such as \"Pilot, stop the music\". Turn this off if listening interrupts your music.</string>
+    <string name="voice_todo">%1$d waiting · %2$s</string>
+    <string name="todo">To do next</string>
+    <string name="todo_remove">Remove %1$s</string>
+    <string name="todo_more">and %1$d more</string>
+    <string name="input_next">Add another task</string>
+    <string name="set_interrupt">Stop talking when I speak</string>
+    <string name="set_interrupt_info">It listens while it speaks. Turn this off if it interrupts itself.</string>
 </resources>

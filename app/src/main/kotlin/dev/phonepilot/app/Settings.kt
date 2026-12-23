@@ -42,6 +42,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("during_music", true)
         set(v) = prefs.edit { putBoolean("during_music", v) }
 
+    /** Whether the user can talk over the app. */
+    var interruptible: Boolean
+        get() = prefs.getBoolean("interruptible", true)
+        set(v) = prefs.edit { putBoolean("interruptible", v) }
+
     var agent: Agent
         get() = if (prefs.getString("agent", null) == Agent.CODEX.name) Agent.CODEX else Agent.CLAUDE
         set(v) = prefs.edit { putString("agent", v.name) }

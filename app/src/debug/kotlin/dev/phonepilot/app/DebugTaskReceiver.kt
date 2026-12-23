@@ -17,6 +17,9 @@ class DebugTaskReceiver : BroadcastReceiver() {
             "hold" -> if (app.session.submit(value)) app.session.take(0)
             "submit" -> app.session.submit(value)
             "stop" -> app.session.stop()
+            "enqueue" -> app.session.enqueue(value)
+            // Ends the held task and takes the next one, as the runner would.
+            "next" -> { app.session.state.value.task?.let { app.session.event(it.id, "result", "Done, OK") }; app.session.take(0) }
             "confirm" -> app.settings.confirmEverything = value == "on"
             "voice" -> if (value == "on") app.startVoice() else app.stopVoice(closeApp = true)
             "install" -> app.linux.install(app.scope, agent)
@@ -34,6 +37,8 @@ class DebugTaskReceiver : BroadcastReceiver() {
             .put("link", app.login.value?.link?.value)
             .put("voice", app.voice.value)
             .put("task", app.session.state.value.task?.state?.name)
+            .put("prompt", app.session.state.value.task?.prompt)
+            .put("queue", app.session.state.value.queue.size)
             .put("last", app.session.state.value.log.lastOrNull()?.text)
             .toString()
     }

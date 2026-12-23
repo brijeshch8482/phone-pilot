@@ -46,9 +46,15 @@ class VoiceModeTest {
     private var nameOnly = false
     private var duringMusic = true
     private var caption = ""
+    private var interruptible = true
+    private val delegated = mutableListOf<String>()
+    private var silenced = 0
+    /** With slow speech the test decides when the app has finished talking. */
+    private var slow = false
+    private var finish = {}
     private val mode = VoiceMode(
-        context, session, { "hi-IN" }, { nameOnly }, { duringMusic }, { _, text -> caption = text },
-        { text, done -> spoken += text; done() }, {}, { ended = true },
+        context, session, { "hi-IN" }, { nameOnly }, { duringMusic }, { interruptible }, { text, _, _ -> delegated += text }, { _, text -> caption = text },
+        { text, done -> spoken += text; if (slow) finish = done else done() }, { silenced++ }, { ended = true },
     )
 
     @Before fun setUp() {
@@ -63,6 +69,7 @@ class VoiceModeTest {
     private fun settle(ms: Long = 5000) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
     private val ears get() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
     private fun words(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
+    private fun partly(text: String) { ears.triggerOnPartialResults(words(text)); settle(0) }
     private fun hear(text: String) { ears.triggerOnResults(words(text)); settle(0) }
 
     @Test fun commandsRunOneAfterAnother() {
@@ -73,7 +80,7 @@ class VoiceModeTest {
         val task = session.take(0)!!
         mode.taskStarted()
         session.event(task.id, "result", "YouTube खुल गया")
-        mode.taskEnded(TaskState.DONE)
+        mode.taskEnded(TaskState.DONE, "YouTube खुल गया")
         settle()
         assertEquals(listOf("YouTube खुल गया"), spoken)
         assertEquals(VoiceState.LISTENING, mode.state)
@@ -212,7 +219,7 @@ class VoiceModeTest {
         val task = session.take(0)!!
         mode.taskStarted()
         session.event(task.id, "ignored", "")
-        mode.taskEnded(TaskState.IGNORED)
+        mode.taskEnded(TaskState.IGNORED, "")
         settle()
         assertEquals(emptyList<String>(), spoken)
         assertEquals(VoiceState.LISTENING, mode.state)
@@ -227,6 +234,115 @@ class VoiceModeTest {
         hear("पायलट YouTube खोलो")
         assertEquals("YouTube खोलो", session.state.value.task?.prompt)
         assertTrue(session.state.value.task!!.addressed)
+    }
+
+    private fun begin(command: String) {
+        hear(command)
+        session.take(0)
+        mode.taskStarted()
+        settle(1000)
+    }
+
+    @Test fun listensDuringATask() {
+        begin("YouTube खोलो")
+        assertEquals(VoiceState.WORKING, mode.state)
+        hear("फिर घड़ी में अलार्म लगा दो")
+        settle(1000)
+        hear("और राहुल को मैसेज करो")
+        assertEquals(listOf("फिर घड़ी में अलार्म लगा दो", "और राहुल को मैसेज करो"), delegated)
+        assertTrue(session.isRunning())
+        settle(1000)
+        session.enqueue("अलार्म लगाओ")
+        hear("रुको")
+        assertFalse(session.isRunning())
+        assertEquals(emptyList<Any>(), session.state.value.queue)
+        assertEquals(2, delegated.size)
+    }
+
+    @Test fun goesQuietWhenTheUserSpeaks() {
+        slow = true
+        mode.say("सुबह साढ़े छह बजे का अलार्म चालू है और रविवार वाला बंद है")
+        settle(500)
+        assertEquals(VoiceState.SPEAKING, mode.state)
+        partly("सुबह साढे छः बजे का अलार्म") // Its own voice, slightly misheard.
+        assertEquals(VoiceState.SPEAKING, mode.state)
+        assertEquals(0, silenced)
+        partly("सुबह साढे छः बजे का अलार्म अच्छा YouTube खोलो")
+        assertEquals(1, silenced)
+        assertEquals("अच्छा YouTube खोलो", caption)
+        hear("सुबह साढे छः बजे का अलार्म अच्छा YouTube खोलो")
+        assertEquals("अच्छा YouTube खोलो", session.state.value.task?.prompt)
+    }
+
+    @Test fun itsOwnVoiceIsNoCommand() {
+        slow = true
+        mode.say("Arijit के गाने खुल गए")
+        settle(500)
+        hear("Arijit के गाने खुल गए")
+        settle(1000)
+        finish()
+        settle(1000)
+        assertEquals(null, session.state.value.task)
+        assertEquals(0, silenced)
+        assertEquals(VoiceState.LISTENING, mode.state)
+    }
+
+    @Test fun itsOwnQuestionIsNoYes() {
+        slow = true
+        val question = Question.YesNo(Approval(AskKind.SEND, "WhatsApp", "Send", "yes I will come", "Rahul"), CompletableFuture())
+        ask(question, "send Rahul a message that yes I will come")
+        hear("WhatsApp shall I send yes I will come to Rahul")
+        settle(1000)
+        assertFalse(question.answer.isDone)
+        hear("shall I send okay send it") // Could be a misheard question.
+        settle(1000)
+        assertFalse(question.answer.isDone)
+        finish()
+        settle(1000)
+        hear("okay send it")
+        assertEquals("yes", question.answer.get())
+    }
+
+    @Test fun aYesOverTheQuestionCounts() {
+        slow = true
+        val question = send()
+        ask(question)
+        hear("WhatsApp राहुल को हाँ भेज दो")
+        assertEquals("yes", question.answer.get())
+        assertEquals(1, silenced)
+        val other = send()
+        mode.asked(other)
+        settle(1000)
+        hear("नहीं नहीं")
+        assertEquals(null, other.answer.get())
+    }
+
+    @Test fun wordsBeforeAQuestionAreNoAnswer() {
+        begin("राहुल को मैसेज लिखो")
+        partly("हाँ")
+        val question = send()
+        mode.asked(question)
+        hear("हाँ हाँ")
+        assertFalse(question.answer.isDone)
+        settle(4000)
+        hear("हाँ")
+        assertEquals("yes", question.answer.get())
+    }
+
+    @Test fun canBeSetNotToBeInterrupted() {
+        slow = true
+        interruptible = false
+        mode.say("एक लंबी बात")
+        settle(1000)
+        val before = spoken.size
+        hear("YouTube खोलो जल्दी") // The microphone is off.
+        assertEquals(null, session.state.value.task)
+        assertEquals(before, spoken.size)
+        finish()
+        settle(1000)
+        assertEquals(VoiceState.LISTENING, mode.state)
+        hear("YouTube खोलो")
+        assertEquals("YouTube खोलो", session.state.value.task?.prompt)
     }
 
     @Test fun showsWhatIsBeingDone() {
@@ -253,10 +369,9 @@ class VoiceModeTest {
         pointer.remove()
     }
 
-    @Test fun theButtonWorksAfterATaskThatFailedAtOnce() {
+    @Test fun listensAfterATaskThatFailedAtOnce() {
         hear("कुछ करो")
         session.event(session.take(0)!!.id, "error", "Claude Code could not start")
-        mode.tap()
         assertEquals(VoiceState.LISTENING, mode.state)
     }
 

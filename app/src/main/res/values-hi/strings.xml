@@ -116,4 +116,11 @@
     <string name="voice_wait">थोड़ी देर में फिर सुनेगा</string>
     <string name="set_music">गाना चलते समय भी सुनें</string>
     <string name="set_music_info">गाना या वीडियो चल रहा हो तो नाम से शुरू करें, जैसे \"पायलट, गाना बंद करो\"। अगर सुनने से गाना बार-बार रुकता है तो इसे बंद कर दें।</string>
+    <string name="voice_todo">%1$d बाकी · %2$s</string>
+    <string name="todo">आगे के काम</string>
+    <string name="todo_remove">%1$s हटाएँ</string>
+    <string name="todo_more">और %1$d</string>
+    <string name="input_next">अगला काम जोड़ें</string>
+    <string name="set_interrupt">मैं बोलूँ तो चुप हो जाए</string>
+    <string name="set_interrupt_info">बोलते समय भी सुनता रहता है। अगर यह अपनी ही आवाज़ से रुक जाता हो तो इसे बंद कर दें।</string>
 </resources>

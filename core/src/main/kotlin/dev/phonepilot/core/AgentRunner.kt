@@ -30,6 +30,40 @@ interface AgentLauncher {
     fun kill(process: Process)
 }
 
+/** One running agent. [turns] and [steps] count what its conversation already holds. */
+internal class AgentProcess(private val launcher: AgentLauncher, val process: Process, val identity: String, private val secret: File? = null) {
+    val output: BufferedReader = process.inputStream.bufferedReader()
+    var used = System.nanoTime()
+    var turns = 0
+    var steps = 0
+    private val errors = StringBuffer()
+    private val errorReader = thread {
+        try {
+            process.errorStream.bufferedReader().forEachLine { if (errors.length < 4000) errors.append(it).append('\n') }
+        } catch (_: IOException) {
+            // The process was killed.
+        }
+    }
+
+    fun send(text: String, last: Boolean) {
+        process.outputStream.write(text.toByteArray())
+        process.outputStream.flush()
+        if (last) process.outputStream.close()
+    }
+
+    fun error(): String {
+        errorReader.join(1000)
+        return errors.lines().filterNot { it.startsWith("WARNING") }.joinToString("\n").trim().takeLast(500)
+    }
+
+    fun forgetSecret() { secret?.delete() }
+
+    fun end() {
+        launcher.kill(process)
+        forgetSecret()
+    }
+}
+
 /**
  * Takes tasks from the [session], gives each to the agent, and logs what it says.
  *
@@ -44,46 +78,11 @@ class AgentRunner(
     private val keepWarm: () -> Boolean = { false },
     private val limitMs: Long = 15 * 60_000,
 ) {
-    /** One running agent. [turns] and [steps] count what its conversation already holds. */
-    private inner class Running(val process: Process, val identity: String, private val secret: File?) {
-        val output: BufferedReader = process.inputStream.bufferedReader()
-        val started = System.nanoTime()
-        var used = started
-        var turns = 0
-        var steps = 0
-        private val errors = StringBuffer()
-        private val errorReader = thread {
-            try {
-                process.errorStream.bufferedReader().forEachLine { if (errors.length < 4000) errors.append(it).append('\n') }
-            } catch (_: IOException) {
-                // The process was killed.
-            }
-        }
-
-        fun send(text: String, last: Boolean) {
-            process.outputStream.write(text.toByteArray())
-            process.outputStream.flush()
-            if (last) process.outputStream.close()
-        }
-
-        fun error(): String {
-            errorReader.join(1000)
-            return errors.lines().filterNot { it.startsWith("WARNING") }.joinToString("\n").trim().takeLast(500)
-        }
-
-        fun forgetSecret() { secret?.delete() }
-
-        fun end() {
-            launcher.kill(process)
-            forgetSecret()
-        }
-    }
-
     private var worker: Thread? = null
 
     /** Claude Code between tasks. */
     @Volatile
-    private var warm: Running? = null
+    private var warm: AgentProcess? = null
     private var noWarmUntil = 0L
 
     fun start() {
@@ -131,21 +130,21 @@ class AgentRunner(
         }
     }
 
-    private fun startClaude(): Running {
+    private fun startClaude(): AgentProcess {
         val config = File(launcher.workDir, "mcp.json")
         launcher.workDir.mkdirs()
         config.writeText(ClaudeProtocol.mcpConfig(mcpUrl(), token()))
         val identity = launcher.identity
         val args = ClaudeProtocol.arguments("${launcher.workDirForAgent}/mcp.json", launcher.model, launcher.effort)
-        return Running(launcher.launch(Agent.CLAUDE, args, emptyMap()), identity, config)
+        return AgentProcess(launcher, launcher.launch(Agent.CLAUDE, args, emptyMap()), identity, config)
     }
 
-    private fun startCodex(): Running {
+    private fun startCodex(): AgentProcess {
         launcher.workDir.mkdirs()
         File(launcher.workDir, "prompt.txt").writeText(SystemPrompt.TEXT)
         File(launcher.workDir, "config.toml").writeText(CodexProtocol.config(launcher.workDirForAgent, launcher.model, launcher.effort, mcpUrl()))
         val process = launcher.launch(Agent.CODEX, CodexProtocol.arguments(launcher.workDirForAgent), mapOf(CodexProtocol.TOKEN to token()))
-        return Running(process, launcher.identity, null)
+        return AgentProcess(launcher, process, launcher.identity, null)
     }
 
     private fun run(task: Task) {
@@ -169,7 +168,7 @@ class AgentRunner(
     private fun name(claude: Boolean) = if (claude) "Claude Code" else "Codex"
 
     /** @return false if a waiting agent turned out to be dead, so that the task can be given to a new one. */
-    private fun attempt(task: Task, running: Running, claude: Boolean, mayRetry: Boolean): Boolean {
+    private fun attempt(task: Task, running: AgentProcess, claude: Boolean, mayRetry: Boolean): Boolean {
         val finished = AtomicBoolean()
         val deadline = System.nanoTime() + limitMs * 1_000_000
         // Stops the agent soon after the user presses Stop or the time runs out.
@@ -312,13 +311,16 @@ object ClaudeProtocol {
         })
     }.toString()
 
-    fun arguments(config: String, model: String, effort: String) = buildList {
+    fun arguments(config: String, model: String, effort: String) =
+        plainArguments(SystemPrompt.TEXT, model, effort) + listOf("--mcp-config", config, "--allowedTools", "mcp__phone")
+
+    /** For an agent without any tools. */
+    fun plainArguments(system: String, model: String, effort: String) = buildList {
         add("-p")
         addAll(listOf("--input-format", "stream-json", "--output-format", "stream-json", "--verbose"))
-        addAll(listOf("--system-prompt", SystemPrompt.TEXT))
-        addAll(listOf("--tools", "")) // No shell, files or web: only the phone.
-        addAll(listOf("--mcp-config", config, "--strict-mcp-config"))
-        addAll(listOf("--allowedTools", "mcp__phone", "--permission-mode", "dontAsk"))
+        addAll(listOf("--system-prompt", system))
+        addAll(listOf("--tools", "", "--strict-mcp-config")) // No shell, files or web.
+        addAll(listOf("--permission-mode", "dontAsk"))
         addAll(listOf("--disable-slash-commands", "--no-session-persistence"))
         if (model.isNotEmpty()) addAll(listOf("--model", model))
         if (effort.isNotEmpty()) addAll(listOf("--effort", effort))

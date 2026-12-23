@@ -54,10 +54,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.phonepilot.core.Agent
 import dev.phonepilot.core.EntryKind
 import dev.phonepilot.core.LogEntry
+import dev.phonepilot.core.Task
 import dev.phonepilot.core.TaskState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +85,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
         bottomBar = {
             Column {
                 if (control == ControlState.ON && ready) VoiceButton(app)
-                CommandBar(enabled = control == ControlState.ON && ready && task == null, running = task != null, onStop = app.session::stop) { app.session.submit(it) }
+                CommandBar(enabled = control == ControlState.ON && ready, running = task != null, onStop = app.session::stop) { app.session.enqueue(it) }
             }
         },
     ) { padding ->
@@ -97,6 +99,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
                 )
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
+            if (state.queue.isNotEmpty()) ToDoList(state.queue, app.session::cancel)
             when {
                 !ready || control != ControlState.ON -> SetupGuide(app)
                 state.log.isNotEmpty() -> History(state.log)
@@ -105,6 +108,21 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** The tasks that wait for the current one. */
+@Composable
+private fun ToDoList(tasks: List<Task>, onRemove: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp)) {
+        Text(stringResource(R.string.todo), style = MaterialTheme.typography.labelLarge)
+        tasks.take(4).forEachIndexed { i, task ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}. ${task.prompt}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton({ onRemove(task.id) }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.todo_remove, task.prompt)) }
+            }
+        }
+        if (tasks.size > 4) Text(stringResource(R.string.todo_more, tasks.size - 4), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -185,7 +203,7 @@ private fun VoiceButton(app: PilotApp) {
 }
 
 @Composable
-private fun CommandBar(enabled: Boolean, running: Boolean, onStop: () -> Unit, onSend: (String) -> Boolean) {
+private fun CommandBar(enabled: Boolean, running: Boolean, onStop: () -> Unit, onSend: (String) -> Unit) {
     val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf("") }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -199,8 +217,8 @@ private fun CommandBar(enabled: Boolean, running: Boolean, onStop: () -> Unit, o
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f), enabled = !running, maxLines = 4,
-                placeholder = { Text(stringResource(R.string.input_hint)) }, shape = RoundedCornerShape(24.dp),
+                text, { text = it }, Modifier.weight(1f), maxLines = 4,
+                placeholder = { Text(stringResource(if (running) R.string.input_next else R.string.input_hint)) }, shape = RoundedCornerShape(24.dp),
                 trailingIcon = {
                     IconButton({
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -211,13 +229,13 @@ private fun CommandBar(enabled: Boolean, running: Boolean, onStop: () -> Unit, o
                         } catch (_: ActivityNotFoundException) {
                             Toast.makeText(context, R.string.no_speech, Toast.LENGTH_LONG).show()
                         }
-                    }, enabled = !running) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak)) }
+                    }) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak)) }
                 },
             )
-            if (running) {
+            if (running && text.isBlank()) {
                 FilledIconButton(onStop, Modifier.size(52.dp)) { Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop)) }
             } else {
-                FilledIconButton({ if (onSend(text)) text = "" }, Modifier.size(52.dp), enabled = enabled && text.isNotBlank()) {
+                FilledIconButton({ onSend(text); text = "" }, Modifier.size(52.dp), enabled = enabled && text.isNotBlank()) {
                     Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
                 }
             }

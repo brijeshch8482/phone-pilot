@@ -26,6 +26,19 @@ object VoiceWords {
     /** Only the exact phrase counts, so "stop listening to this song" is still a task. */
     fun endsVoiceMode(heard: String) = heard.trim().trimEnd('.', '।', '!').lowercase() in end
 
+    private val stop = setOf(
+        "stop", "stop it", "stop that", "stop now", "cancel", "cancel it", "cancel that", "ruko", "ruk jao", "bas", "bas karo", "band karo", "rehne do",
+        "रुको", "रुक जाओ", "रुक जा", "बस", "बस करो", "बंद करो", "बंद कर दो", "रहने दो", "स्टॉप", "कैंसल", "कैंसल करो", "कैंसिल करो",
+    )
+
+    /** An order to stop the running task. Only the exact phrase counts, so "stop the music" is still a task. */
+    fun stops(heard: String) = heard.trim().trimEnd('.', '।', '!').lowercase() in stop
+
+    /** A yes that can't be mistaken for the app's own question. */
+    fun saysYes(heard: String) = heard.lowercase().split(Regex("[\\s,.!?।]+")).any { it in clearYes }
+
+    private val clearYes = setOf("yes", "yeah", "yep", "haan", "han", "हाँ", "हां", "यस", "जी")
+
     /** What was said after the app's name, or null if it was not called by name. */
     fun afterName(heard: String): String? = name.find(heard.trim())?.let { heard.trim().substring(it.range.last + 1) }
 

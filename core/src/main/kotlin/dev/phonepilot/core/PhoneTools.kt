@@ -126,6 +126,7 @@ class PhoneTools(
 
     /** Runs an approved action, then reports the resulting screen. */
     private fun act(decision: Decision, summary: String, step: Step, label: String = "", report: Boolean = true, action: () -> Boolean): ToolResult {
+        val task = session.state.value.task?.id
         when (decision) {
             is Decision.Deny -> throw ToolError(decision.reason)
             is Decision.Ask -> if (!prompter.approve(approval(decision))) {
@@ -135,7 +136,7 @@ class PhoneTools(
             Decision.Allow -> Unit
         }
         // The user may have pressed Stop while a question was open.
-        if (!session.isRunning()) throw ToolError("The user stopped the task. Do not continue.")
+        if (task == null || !session.isRunning(task)) throw ToolError("The user stopped the task. Do not continue.")
         phone.show(step, label)
         if (!action()) throw ToolError("Could not do it: $summary. The screen may have changed; call get_screen.")
         session.log(EntryKind.ACTION, summary)
