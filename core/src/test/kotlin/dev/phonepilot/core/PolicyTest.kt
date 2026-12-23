@@ -68,6 +68,37 @@ class PolicyTest {
         listOf("Search", "Arijit Singh songs", "Home", "Sender info").forEach { assertEquals(it, Decision.Allow, policy.tap(screen(), el(it))) }
     }
 
+    @Test fun everydayTapsDoNotAsk() {
+        listOf("Download", "Save", "Follow", "Add to playlist", "Clear search", "Next", "OK", "Accept all", "ठीक है").forEach {
+            assertEquals(it, Decision.Allow, policy.tap(screen(), el(it)))
+        }
+        val title = "How to buy, book and send anything online - 12 minutes - Some Channel - play video"
+        assertEquals(Decision.Allow, policy.tap(screen(), el(title).copy(role = "ViewGroup")))
+        assertTrue(policy.tap(screen(), el(title)) is Decision.Ask) // A real button is always checked.
+    }
+
+    @Test fun okAsksInARiskyDialog() {
+        assertTrue(policy.tap(screen(el("Delete this chat?")), el("OK")) is Decision.Ask)
+        assertTrue(policy.tap(screen(el("Place your order")), el("Continue")) is Decision.Ask)
+    }
+
+    @Test fun webSearchDoesNotAsk() {
+        val field = Element(2, "EditText", "weather", Rect(0, 0, 1, 1), viewId = "APjFqb", editable = true, focused = true)
+        fun page(host: String) = Screen("com.android.chrome", "Chrome", 9, 9, listOf(el(host, "com.android.chrome:id/url_bar"), field))
+        assertEquals(Decision.Allow, policy.enter(page("google.com")))
+        assertEquals(Decision.Allow, policy.enter(page("https://www.google.co.in/search")))
+        assertTrue(policy.enter(page("example.com")) is Decision.Ask)
+        assertTrue(policy.enter(page("google.evil.com/x")) is Decision.Ask)
+        assertEquals(Decision.Allow, policy.enter(screen(field.copy(hint = "Search songs"))))
+    }
+
+    @Test fun onlyTheExactPhraseEndsVoiceMode() {
+        assertTrue(VoiceWords.endsVoiceMode("Stop listening."))
+        assertTrue(VoiceWords.endsVoiceMode("वॉइस मोड बंद करो"))
+        assertFalse(VoiceWords.endsVoiceMode("stop listening to this song"))
+        assertFalse(VoiceWords.endsVoiceMode("टॉर्च बंद करो"))
+    }
+
     @Test fun enterAsksUnlessSearching() {
         val field = Element(1, "EditText", "hi", Rect(0, 0, 1, 1), viewId = "a:id/entry", editable = true, focused = true)
         assertTrue(policy.enter(screen(field)) is Decision.Ask)

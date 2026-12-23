@@ -13,7 +13,6 @@
     <string name="starting">Claude शुरू हो रहा है…</string>
     <string name="no_speech">आवाज़ पहचानने वाला ऐप नहीं मिला</string>
     <string name="set_confirm">हर टैप और टेक्स्ट से पहले पूछें</string>
-    <string name="set_confirm_info">बंद होने पर सिर्फ़ भेजने, हटाने, खरीदने या कॉल जैसे कामों से पहले पूछता है।</string>
     <string name="set_shots">स्क्रीनशॉट की अनुमति</string>
     <string name="set_shots_info">जिन ऐप की स्क्रीन पढ़ी नहीं जाती, उनमें मदद करता है। तस्वीरों से OTP और कार्ड नंबर नहीं हटाए जा सकते।</string>
     <string name="set_speak">नतीजा बोलकर बताएँ</string>
@@ -77,4 +76,18 @@
     <string name="blocked_other">और ऐप ब्लॉक करें</string>
     <string name="blocked_other_info">कोई बैंक या पेमेंट ऐप इस लिस्ट में है? उसे ब्लॉक करने के लिए चालू करें।</string>
     <string name="blocked_label">ब्लॉक</string>
+    <string name="set_confirm_info">लिखे हुए कामों के लिए। यह बंद हो तो आम टैप, ब्राउज़िंग और सर्च बिना पूछे होते हैं। भेजने, हटाने, खरीदने, कॉल जैसे कामों से पहले हमेशा पूछता है।</string>
+    <string name="voice_mode">वॉइस मोड</string>
+    <string name="voice_start">वॉइस मोड चालू करें</string>
+    <string name="voice_stop">वॉइस मोड बंद करें</string>
+    <string name="voice_on">वॉइस मोड चालू है</string>
+    <string name="voice_listening">बोलिए…</string>
+    <string name="voice_pause">सुनना रोकें</string>
+    <string name="voice_paused">बोलने के लिए दबाएँ</string>
+    <string name="voice_music">आवाज़ चल रही है। बोलने के लिए दबाएँ</string>
+    <string name="voice_answer">जवाब दबाकर दें</string>
+    <string name="voice_offline">इंटरनेट नहीं है। फिर दबाएँ</string>
+    <string name="voice_no_mic">Phone Pilot को माइक की अनुमति दें</string>
+    <string name="voice_language">बोलने की भाषा</string>
+    <string name="voice_info">वॉइस मोड सुनते समय आपके फ़ोन की स्पीच सर्विस आवाज़ को टेक्स्ट में बदलती है, आमतौर पर इंटरनेट से। गाना चलते समय और 2 मिनट चुप रहने पर माइक रुक जाता है।</string>
 </resources>

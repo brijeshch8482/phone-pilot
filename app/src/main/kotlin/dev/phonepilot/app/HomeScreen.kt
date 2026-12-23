@@ -1,10 +1,13 @@
 package dev.phonepilot.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -26,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -75,7 +79,10 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
             )
         },
         bottomBar = {
-            CommandBar(enabled = control == ControlState.ON && claude && task == null, running = task != null, onStop = app.session::stop) { app.session.submit(it) }
+            Column {
+                if (control == ControlState.ON && claude) VoiceButton(app)
+                CommandBar(enabled = control == ControlState.ON && claude && task == null, running = task != null, onStop = app.session::stop) { app.session.submit(it) }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -146,6 +153,32 @@ private fun Entry(entry: LogEntry) {
             when { mine -> colors.primaryContainer; error -> colors.errorContainer; else -> colors.surfaceContainer },
             when { mine -> colors.onPrimaryContainer; error -> colors.onErrorContainer; else -> colors.onSurface },
         ) { SelectionContainer { Text(entry.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) } }
+    }
+}
+
+/** Starts voice mode and leaves the app, so that commands work on whatever is behind it. */
+@Composable
+private fun VoiceButton(app: PilotApp) {
+    val on by app.voice.collectAsState()
+    val activity = LocalActivity.current
+    val context = LocalContext.current
+    fun begin() {
+        app.startVoice()
+        activity?.moveTaskToBack(true)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) begin() else Toast.makeText(context, R.string.voice_no_mic, Toast.LENGTH_LONG).show()
+    }
+    Button(
+        {
+            if (on) app.stopVoice(closeApp = false)
+            else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Icon(painterResource(if (on) R.drawable.ic_close else R.drawable.ic_mic), null)
+        Text(stringResource(if (on) R.string.voice_stop else R.string.voice_start), Modifier.padding(start = 8.dp))
     }
 }
 

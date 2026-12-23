@@ -21,6 +21,7 @@ data class Element(
     val checked: Boolean? = null,
     val focused: Boolean = false,
     val enabled: Boolean = true,
+    val hint: String = "",
 )
 
 data class Screen(

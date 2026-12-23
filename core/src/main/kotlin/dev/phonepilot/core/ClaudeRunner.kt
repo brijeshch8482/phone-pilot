@@ -98,7 +98,7 @@ class ClaudeRunner(
 
     /** @return true once a final result was reported. */
     private fun follow(task: Task, process: Process): Boolean {
-        process.outputStream.use { it.write(task.prompt.toByteArray()) }
+        process.outputStream.use { it.write(input(task).toByteArray()) }
         var held: String? = null
         for (line in process.inputStream.bufferedReader().lineSequence()) {
             val message = try { Json.parseToJsonElement(line) as? JsonObject } catch (_: IllegalArgumentException) { null } ?: continue
@@ -135,6 +135,22 @@ class ClaudeRunner(
             }
         }
         return false
+    }
+
+    private fun input(task: Task): String {
+        if (!task.spoken) return task.prompt
+        return buildString {
+            if (task.earlier.isNotEmpty()) {
+                append("Earlier in this conversation, only to understand what the new task refers to. Do not repeat these tasks:\n")
+                task.earlier.forEach {
+                    append(if (it.kind == EntryKind.COMMAND) "User: " else "You: ").append(it.text.replace('\n', ' ').take(300)).append('\n')
+                }
+                append('\n')
+            }
+            append("New task, spoken by the user, so some words may be misheard. ")
+            append("If it is clearly not a request, such as background talk, do nothing and say in a few words that you did not understand:\n")
+            append(task.prompt)
+        }
     }
 
     private fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()

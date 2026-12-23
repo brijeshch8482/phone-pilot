@@ -1,7 +1,9 @@
 package dev.phonepilot.app
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import dev.phonepilot.core.ClaudeLauncher
 import dev.phonepilot.core.Session
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +26,22 @@ class PilotApp : Application() {
         private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val control = MutableStateFlow(ControlState.OFF)
+
+    /** True while voice mode is on. Set by [VoiceService] once it may use the microphone. */
+    val voice = MutableStateFlow(false)
+
+    /** Call while the app is on the screen, or Android refuses the microphone. */
+    fun startVoice() {
+        startForegroundService(Intent(this, VoiceService::class.java))
+    }
+
+    /** Ends voice mode and the running task. The floating button also closes the app. */
+    fun stopVoice(closeApp: Boolean) {
+        if (voice.value) session.stop()
+        voice.value = false
+        stopService(Intent(this, VoiceService::class.java))
+        if (closeApp) getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
+    }
 
     /** The open sign-in terminal, or null. Kept here so that visiting the browser can't lose it. */
     val login = MutableStateFlow<LoginTerminal?>(null)

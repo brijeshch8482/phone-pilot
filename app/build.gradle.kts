@@ -15,8 +15,8 @@ android {
         minSdk = 30
         // Later targets may not run downloaded programs, and Claude Code is one. Termux does the same.
         targetSdk = 28
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {

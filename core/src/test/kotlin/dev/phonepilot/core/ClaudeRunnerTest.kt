@@ -56,6 +56,17 @@ class ClaudeRunnerTest {
         assertFalse(File(temp.root, "work/mcp.json").exists())
     }
 
+    @Test fun spokenTasksCarryWhatWasSaidBefore() {
+        finish("old task")
+        Thread.sleep(5)
+        val since = System.currentTimeMillis()
+        finish("first task")
+        assertTrue(session.submitSpoken("play the first one", since))
+        assertEquals(listOf("first task", "Final True"), session.state.value.task!!.earlier.map { it.text })
+        repeat(100) { if (session.state.value.task!!.active) Thread.sleep(100) }
+        assertEquals(TaskState.DONE, session.state.value.task!!.state)
+    }
+
     @Test fun reportsACrashAndRunsTheNextTask() {
         assertEquals(TaskState.FAILED, finish("crash").state)
         assertEquals("boom", session.state.value.log.last().text)

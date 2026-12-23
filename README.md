@@ -16,6 +16,19 @@ You need a 64-bit phone with Android 11 or later, 1 GB of free space and Wi-Fi.
 4. **Install Claude.** Tap **Install** and keep the app open. It downloads about 200 MB.
 5. **Sign in.** Tap **Sign in with subscription**. A terminal opens: tap **Open sign-in page**, sign in, and if the page shows a code, copy it and tap **Paste code**. The terminal closes by itself. Or choose **Use an API key**.
 
+### Voice mode
+
+Tap **Start voice mode**. The app goes to the background and a floating button appears. Speak a command, wait for the spoken result, then speak the next one. It remembers what was said since voice mode started, so "play the first one" works.
+
+| Button | Meaning | Tap |
+|---|---|---|
+| Green | Listening | Pause |
+| Red | Working | Stop the task |
+| Blue | Saying the result | Skip it |
+| Grey | Paused, microphone off | Listen |
+
+Drag it anywhere. The cross ends voice mode, stops the task and closes the app. The microphone pauses while music plays, so that songs don't become commands, and after 2 minutes without speech.
+
 To switch account, use an API key, pick a model or update Claude Code, open **Settings** in the app.
 
 ### First tests
@@ -29,7 +42,7 @@ To switch account, use an API key, pick a model or update Claude Code, open **Se
 These rules are enforced by the app, so text on a screen can't switch them off.
 
 - Phone tools work only while a task you gave is running. A **Stop** button stays on screen.
-- It asks before tapping things like send, delete, buy, call or install, and before tapping unnamed buttons. No answer in 60 seconds means no.
+- It asks before tapping things like send, delete, buy, call or install, and before tapping unnamed buttons, also in voice mode. Browsing, searching and other everyday taps don't ask. No answer in 60 seconds means no.
 - Known banking, payment, password-manager and settings apps, the Play Store and terminal apps are blocked. Settings > **Blocked apps** lists the ones found on your phone, and you can add more there.
 - Bank and payment pages are blocked in common browsers while the address bar is visible.
 - Password fields, card numbers and one-time codes are removed before screen text is sent.
@@ -41,6 +54,7 @@ Limits to know about:
 
 - Risky buttons and private data are found by matching words and patterns, so some can be missed. Watch it work, and add any bank app that isn't blocked.
 - Text on your screen during a task is sent to Claude.
+- Voice mode uses the phone's speech service, which usually sends sound to its maker, such as Google. Anyone nearby can give a command while it listens.
 - Each task counts against your Claude plan, or is billed to your API key.
 - Signing in with your subscription is for your own use. To give the app to others, switch to the Claude API.
 

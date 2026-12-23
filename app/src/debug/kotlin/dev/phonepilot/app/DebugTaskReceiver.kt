@@ -15,6 +15,8 @@ class DebugTaskReceiver : BroadcastReceiver() {
             "hold" -> if (app.session.submit(value)) app.session.take(0)
             "submit" -> app.session.submit(value)
             "stop" -> app.session.stop()
+            "confirm" -> app.settings.confirmEverything = value == "on"
+            "voice" -> if (value == "on") app.startVoice() else app.stopVoice(closeApp = true)
             "install" -> app.linux.install(app.scope)
             "key" -> app.account.useKey(value)
             "login" -> app.openLogin()
@@ -25,6 +27,7 @@ class DebugTaskReceiver : BroadcastReceiver() {
             .put("account", app.account.type.value.name)
             .put("login", app.login.value?.state?.value?.name)
             .put("link", app.login.value?.link?.value)
+            .put("voice", app.voice.value)
             .put("task", app.session.state.value.task?.state?.name)
             .put("last", app.session.state.value.log.lastOrNull()?.text)
             .toString()

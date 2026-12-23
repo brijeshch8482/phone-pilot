@@ -37,7 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(app: PilotApp, openBlocked: () -> Unit, back: () -> Unit) {
     val s = app.settings
@@ -55,6 +55,17 @@ fun SettingsScreen(app: PilotApp, openBlocked: () -> Unit, back: () -> Unit) {
             Toggle(R.string.set_confirm, R.string.set_confirm_info, s.confirmEverything) { s.confirmEverything = it }
             Toggle(R.string.set_shots, R.string.set_shots_info, s.screenshots) { s.screenshots = it }
             Toggle(R.string.set_speak, null, s.speak) { s.speak = it }
+
+            var language by remember { mutableStateOf(s.voiceLanguage) }
+            Column {
+                Text(stringResource(R.string.voice_language))
+                Info(R.string.voice_info)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("hi-IN" to "हिंदी / Hinglish", "en-IN" to "English").forEach { (tag, name) ->
+                        FilterChip(language == tag, { language = tag; s.voiceLanguage = tag }, { Text(name) })
+                    }
+                }
+            }
 
             var steps by remember { mutableIntStateOf(s.maxSteps) }
             Column {

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityEvent
 import dev.phonepilot.core.ClaudeRunner
 import dev.phonepilot.core.EntryKind
@@ -31,12 +32,13 @@ class PilotService : AccessibilityService() {
     private var runner: ClaudeRunner? = null
     private var overlay: Overlay? = null
     private var tts: TextToSpeech? = null
+    private var voice: VoiceMode? = null
 
     override fun onServiceConnected() {
         shutdown()
         val app = pilot
         val overlay = Overlay(this) { app.session.stop() }.also { this.overlay = it }
-        val policy = Policy(packageName, { app.settings.blocked }, { app.settings.confirmEverything })
+        val policy = Policy(packageName, { app.settings.blocked }, { app.settings.confirmEverything && !app.voice.value })
         val tools = PhoneTools(AndroidPhone(this, app.settings), policy, overlay, app.session)
         val token = app.settings.newToken()
         val server = startServer(PORT, token, tools) ?: startServer(0, token, tools)
@@ -51,17 +53,46 @@ class PilotService : AccessibilityService() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { this.scope = it }
         scope.launch {
             app.session.state.map { it.task?.active == true }.distinctUntilChanged().collect { active ->
-                overlay.showStop(active)
                 if (!active) overlay.dismissPrompt()
+                overlay.showStop(active && voice == null)
+                if (active) voice?.taskStarted() else app.session.state.value.task?.let { voice?.taskEnded(it.state) }
+            }
+        }
+        scope.launch {
+            app.voice.collect { on ->
+                if (on) startVoice(app, overlay) else endVoice(overlay)
+                overlay.showStop(!on && app.session.state.value.task?.active == true)
             }
         }
         scope.launch {
             val started = System.currentTimeMillis()
             app.session.state.map { it.log.lastOrNull() }.distinctUntilChanged().collect { entry ->
-                if (entry?.kind == EntryKind.RESULT && entry.time > started && app.settings.speak) say(entry.text)
+                if (entry?.kind == EntryKind.RESULT && entry.time > started && app.settings.speak && voice == null) say(entry.text)
             }
         }
     }
+
+    private fun startVoice(app: PilotApp, overlay: Overlay) {
+        if (voice != null) return
+        overlay.showBubble({ voice?.tap() }) { app.stopVoice(closeApp = true) }
+        val mode = VoiceMode(
+            this, app.session, { app.settings.voiceLanguage }, { state, text -> overlay.updateBubble(state, text) },
+            ::say, { tts?.stop() }, { app.stopVoice(closeApp = true) },
+        )
+        voice = mode
+        overlay.onQuestion = mode::asked
+        if (app.session.state.value.task?.active == true) mode.taskStarted() else mode.start()
+    }
+
+    private fun endVoice(overlay: Overlay) {
+        overlay.onQuestion = null
+        voice?.close()
+        voice = null
+        overlay.hideBubble()
+    }
+
+    /** Runs a gesture that must not hit the floating button. */
+    fun belowBubble(gesture: () -> Boolean) = overlay?.belowBubble(gesture) ?: gesture()
 
     private fun startServer(port: Int, token: String, tools: PhoneTools) =
         try {
@@ -78,6 +109,7 @@ class PilotService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         pilot.session.stop()
+        pilot.stopVoice(closeApp = false)
         shutdown()
         pilot.control.value = ControlState.OFF
         return super.onUnbind(intent)
@@ -90,6 +122,8 @@ class PilotService : AccessibilityService() {
 
     private fun shutdown() {
         scope?.cancel()
+        voice?.close()
+        voice = null
         runner?.close()
         server?.close()
         overlay?.close()
@@ -101,14 +135,24 @@ class PilotService : AccessibilityService() {
         tts = null
     }
 
-    private fun say(text: String) {
+    /** Says [text], then calls [done] on some thread, also if it could not be said. */
+    private fun say(text: String, done: () -> Unit = {}) {
         val speak = { engine: TextToSpeech ->
             val hindi = text.any { it in '\u0900'..'\u097F' }
             engine.language = if (hindi) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "result")
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) = Unit
+                override fun onDone(id: String?) = done()
+                @Deprecated("Still required by the base class")
+                override fun onError(id: String?) = done()
+            })
+            if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "result") != TextToSpeech.SUCCESS) done()
         }
         tts?.let { speak(it); return }
-        tts = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) tts?.let(speak) }
+        tts = TextToSpeech(this) { status ->
+            val engine = tts
+            if (status == TextToSpeech.SUCCESS && engine != null) speak(engine) else { tts = null; done() }
+        }
     }
 
     companion object {

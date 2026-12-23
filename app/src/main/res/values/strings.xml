@@ -14,7 +14,6 @@
     <string name="starting">Starting Claude…</string>
     <string name="no_speech">No speech recognition app was found</string>
     <string name="set_confirm">Ask before every tap and text</string>
-    <string name="set_confirm_info">When off, it asks only before risky actions such as send, delete, buy or call.</string>
     <string name="set_shots">Allow screenshots</string>
     <string name="set_shots_info">Helps in apps with unreadable screens. Codes and card numbers can\'t be removed from pictures.</string>
     <string name="set_speak">Speak the result</string>
@@ -79,4 +78,18 @@
     <string name="blocked_other">Block more apps</string>
     <string name="blocked_other_info">Is a bank or payment app in this list? Turn it on to block it.</string>
     <string name="blocked_label">Blocked</string>
+    <string name="set_confirm_info">For typed tasks. Everyday taps, browsing and searching never ask when this is off. Sending, deleting, buying, calling and similar always ask.</string>
+    <string name="voice_mode">Voice mode</string>
+    <string name="voice_start">Start voice mode</string>
+    <string name="voice_stop">Turn off voice mode</string>
+    <string name="voice_on">Voice mode is on</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_pause">Pause listening</string>
+    <string name="voice_paused">Tap to speak</string>
+    <string name="voice_music">Sound is playing. Tap to speak</string>
+    <string name="voice_answer">Tap your answer</string>
+    <string name="voice_offline">No internet. Tap to try again</string>
+    <string name="voice_no_mic">Allow the microphone for Phone Pilot</string>
+    <string name="voice_language">Voice language</string>
+    <string name="voice_info">While voice mode listens, your phone\'s speech service turns sound into text, usually over the internet. The microphone pauses while music plays and after 2 minutes without speech.</string>
 </resources>

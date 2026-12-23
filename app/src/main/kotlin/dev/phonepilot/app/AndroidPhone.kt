@@ -78,6 +78,7 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
                     checked = if (node.isCheckable) checked(node) else null,
                     focused = node.isFocused,
                     enabled = node.isEnabled,
+                    hint = if (node.isEditable) node.hintText?.toString().orEmpty() else "",
                 )
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let { visit(it, depth + 1, covered || node.isClickable) }
@@ -171,8 +172,10 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
             override fun onCompleted(g: GestureDescription?) { completed = true; done.countDown() }
             override fun onCancelled(g: GestureDescription?) = done.countDown()
         }
-        if (!service.dispatchGesture(description, callback, null)) return false
-        return done.await(durationMs + 3000, TimeUnit.MILLISECONDS) && completed
+        // A gesture must reach the app, not the floating button above it.
+        return service.belowBubble {
+            service.dispatchGesture(description, callback, null) && done.await(durationMs + 3000, TimeUnit.MILLISECONDS) && completed
+        }
     }
 
     override fun setText(screen: Screen, element: Element, text: String): Boolean {

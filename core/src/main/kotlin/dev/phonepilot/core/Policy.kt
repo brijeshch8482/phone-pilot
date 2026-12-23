@@ -32,12 +32,17 @@ class Policy(
     fun screen(screen: Screen): Decision {
         val base = app(screen.packageName, screen.appName)
         if (base != Decision.Allow) return base
-        val address = screen.elements.firstOrNull { e -> addressFields.any { e.viewId.endsWith(it) } }?.label ?: return Decision.Allow
-        val host = address.trim().substringAfter("://").substringBefore('/').substringBefore('?').lowercase()
-        // Without a dot it is a search, not an address.
-        return if ('.' in host && ' ' !in host && moneySites.containsMatchIn(host)) {
+        val host = host(screen) ?: return Decision.Allow
+        return if (moneySites.containsMatchIn(host)) {
             Decision.Deny("The page $host is blocked: Phone Pilot never reads or controls banking and payment pages.")
         } else Decision.Allow
+    }
+
+    private fun host(screen: Screen): String? {
+        val address = screen.elements.firstOrNull { e -> addressFields.any { e.viewId.endsWith(it) } }?.label ?: return null
+        val host = address.trim().substringAfter("://").substringBefore('/').substringBefore('?').lowercase()
+        // Without a dot it is a search, not an address.
+        return host.takeIf { '.' in it && ' ' !in it }
     }
 
     fun tap(screen: Screen, target: Element?): Decision {
@@ -49,7 +54,10 @@ class Policy(
         if (target.editable) return if (confirmEverything()) Decision.Ask("$where: tap \"$label\"?") else Decision.Allow
         val id = target.viewId.substringAfterLast('/')
         if (label.isBlank() && id.isBlank()) return Decision.Ask("$where: tap a button that has no name?")
-        val risky = isRisky(target.label) || isRisky(id.replace('_', ' ').replace(camel, " "))
+        // Long text that is not a button is a video title, a link or a message, so its words say nothing about the tap.
+        val content = target.label.length > MAX_BUTTON && !target.role.contains("Button")
+        val names = if (content) emptyList() else listOf(target.label, id.replace('_', ' ').replace(camel, " "))
+        val risky = names.any(::isRisky) || (names.any(agreeWords::containsMatchIn) && asksSomethingRisky(screen))
         return if (risky || confirmEverything()) Decision.Ask("$where: tap \"${label.ifBlank { id }}\"?") else Decision.Allow
     }
 
@@ -65,15 +73,19 @@ class Policy(
         val base = screen(screen)
         if (base != Decision.Allow) return base
         val field = screen.focusedField()
-        val hint = "${field?.viewId?.substringAfterLast('/')} ${field?.role}".lowercase()
-        val isSearch = field != null && ("search" in hint || "url" in hint || "query" in hint)
+        val hint = "${field?.viewId?.substringAfterLast('/')} ${field?.role} ${field?.hint}".lowercase()
+        val isSearch = field != null && (searchWords.any { it in hint } || host(screen)?.let(searchSites::containsMatchIn) == true)
         return if (isSearch && !confirmEverything()) Decision.Allow
         else Decision.Ask("${screen.appName}: press Enter? This may send or submit.")
     }
 
     private fun isRisky(text: String) = riskyWords.containsMatchIn(text)
 
+    /** "OK" or "Continue" is only as harmless as what else is on the screen. */
+    private fun asksSomethingRisky(screen: Screen) = screen.elements.any { isRisky(it.label) }
+
     companion object {
+        private const val MAX_BUTTON = 60
         private val camel = Regex("(?<=[a-z])(?=[A-Z])")
 
         private val blockedPackages = setOf(
@@ -134,13 +146,18 @@ class Policy(
                 "(^|[.-])(pay|payments?|checkout|upi|sbi|onlinesbi|hdfc|icici|axis|kotak|pnb|yono|wallet|cred|zerodha|groww)([.-]|\$)",
         )
 
+        private val searchWords = listOf("search", "url", "query", "खोज", "सर्च")
+        private val searchSites = Regex("^(www\\.)?(google\\.(com?\\.)?[a-z]{2,3}|bing\\.com|duckduckgo\\.com|search\\.brave\\.com|m\\.youtube\\.com|youtube\\.com)$")
+
+        /** Things that reach other people, cost money, or can't be undone. Everyday taps are not listed. */
         private val riskyWords = Regex(
-            "\\b(send|post|publish|share|reply|submit|comment|delete|remove|erase|clear|discard|uninstall|install|" +
+            "\\b(send|post|publish|share|reply|submit|comment|delete|remove|erase|clear(?! (search|text|query))|discard|uninstall|install|" +
                 "pay|payment|buy|purchase|order|checkout|subscribe|donate|transfer|recharge|book|" +
-                "call|dial|video call|voice call|allow|grant|accept|agree|confirm|authorize|continue|proceed|ok|yes|" +
-                "log ?out|sign ?out|log ?in|sign ?in|block|report|unfriend|leave|download|save|follow|invite|add)\\b|" +
-                "भेज|हटा|मिटा|डिलीट|डिलिट|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर|कॉल|अनुमति|सेंड|पोस्ट|शेयर|इंस्टॉल|सबमिट|स्वीकार|ठीक है|जारी रखें|लॉग",
+                "call|dial|video call|voice call|allow|grant|confirm|authorize|" +
+                "log ?out|sign ?out|log ?in|sign ?in|block|report|unfriend|leave|invite)\\b|" +
+                "भेज|हटा|मिटा|डिलीट|डिलिट|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर|कॉल|अनुमति|सेंड|पोस्ट|शेयर|इंस्टॉल|सबमिट|लॉग",
             RegexOption.IGNORE_CASE,
         )
+        private val agreeWords = Regex("\\b(ok|okay|yes|continue|proceed|accept|agree|done|next)\\b|स्वीकार|ठीक है|जारी रखें|हाँ|हां", RegexOption.IGNORE_CASE)
     }
 }

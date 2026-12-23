@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.phonepilot.core.Prompter
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -28,6 +29,11 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
     private var stopView: View? = null
     private var promptView: View? = null
     private var pending: CompletableFuture<String?>? = null
+
+    private var bubble: Bubble? = null
+
+    /** Told about each question that is shown: its text, whether it needs words, and where the answer goes. */
+    var onQuestion: ((String, Boolean, CompletableFuture<String?>) -> Unit)? = null
 
     override fun approve(question: String) =
         prompt(service.getString(R.string.approve_title), question, input = false, seconds = 60) != null
@@ -86,6 +92,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
         promptView = card
         pending = answer
         field?.requestFocus()
+        onQuestion?.invoke(question, input, answer)
     }
 
     /** Closes the open question, or only the one for [answer] if given. Main thread only. */
@@ -115,8 +122,34 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
         }
     }
 
+    fun showBubble(onTap: () -> Unit, onClose: () -> Unit) {
+        if (bubble == null) bubble = Bubble(service, windows, onTap, onClose)
+    }
+
+    fun updateBubble(state: VoiceState, caption: String) = bubble?.update(state, caption)
+
+    fun hideBubble() {
+        bubble?.remove()
+        bubble = null
+    }
+
+    /** Runs [action] while touches pass through the floating button. Not for the main thread. */
+    fun <T> belowBubble(action: () -> T): T {
+        val current = bubble ?: return action()
+        val ready = CountDownLatch(1)
+        main.post { current.touchable(false); ready.countDown() }
+        ready.await(500, TimeUnit.MILLISECONDS)
+        Thread.sleep(60) // Until the window manager has applied it.
+        try {
+            return action()
+        } finally {
+            main.post { current.touchable(true) }
+        }
+    }
+
     fun close() {
         dismissPrompt()
+        hideBubble()
         showStop(false)
     }
 

@@ -11,7 +11,15 @@ data class LogEntry(val kind: EntryKind, val text: String, val time: Long = Syst
 
 enum class TaskState { QUEUED, RUNNING, DONE, FAILED, STOPPED }
 
-data class Task(val id: String, val prompt: String, val state: TaskState, val steps: Int = 0) {
+/** [spoken] tasks may be misheard. [earlier] is what was said before, so that "play the first one" makes sense. */
+data class Task(
+    val id: String,
+    val prompt: String,
+    val state: TaskState,
+    val steps: Int = 0,
+    val spoken: Boolean = false,
+    val earlier: List<LogEntry> = emptyList(),
+) {
     val active get() = state == TaskState.QUEUED || state == TaskState.RUNNING
 }
 
@@ -26,11 +34,17 @@ class Session(private val maxSteps: () -> Int = { 60 }, private val clock: () ->
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> get() = _state
 
+    /** Submits a spoken task, with what was said since [since]. */
+    fun submitSpoken(prompt: String, since: Long): Boolean = submit(
+        prompt, spoken = true,
+        earlier = _state.value.log.filter { it.time >= since && (it.kind == EntryKind.COMMAND || it.kind == EntryKind.RESULT) }.takeLast(6),
+    )
+
     /** @return false if another task is still active. */
-    fun submit(prompt: String): Boolean = synchronized(lock) {
+    fun submit(prompt: String, spoken: Boolean = false, earlier: List<LogEntry> = emptyList()): Boolean = synchronized(lock) {
         val text = prompt.trim()
         if (text.isEmpty() || _state.value.task?.active == true) return false
-        _state.update { it.copy(task = Task(UUID.randomUUID().toString(), text, TaskState.QUEUED)) }
+        _state.update { it.copy(task = Task(UUID.randomUUID().toString(), text, TaskState.QUEUED, spoken = spoken, earlier = earlier)) }
         log(EntryKind.COMMAND, text)
         lock.notifyAll()
         true

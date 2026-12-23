@@ -28,6 +28,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("speak", false)
         set(v) = prefs.edit { putBoolean("speak", v) }
 
+    /** The language of spoken commands. Hindi also understands common English words. */
+    var voiceLanguage: String
+        get() = prefs.getString("voice_language", "hi-IN").orEmpty()
+        set(v) = prefs.edit { putString("voice_language", v) }
+
     var maxSteps: Int
         get() = prefs.getInt("steps", 60)
         set(v) = prefs.edit { putInt("steps", v) }
