@@ -168,7 +168,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.5.1`. All tests run first.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.5.1`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ### Third-party components
 
