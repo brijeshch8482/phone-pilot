@@ -130,4 +130,15 @@ class PolicyTest {
         val out = ScreenFormatter.format(screen(el("Your OTP"), el("482913")))
         assertFalse(out.contains("482913"))
     }
+
+    @Test fun tellsHindiFromEnglish() {
+        listOf(
+            "YouTube खोलो", "YouTube kholo", "youtube open karo", "व्हाट्सएप पे राहुल को लिख दो कि मैं लेट आऊँगा", "घड़ी में कौन से अलार्म लगे हैं", "अरिजीत सिंह",
+            "Rahul ko message bhej do", "aaj mausam kaisa hai", "ओपन करो यूट्यूब", "गाना बजाओ", "WhatsApp पर “I am late” भेजो", "अलार्म सुबह छह बजे", "search karo Arijit",
+        ).forEach { assertTrue(it, Language.isHindi(it)) }
+        listOf(
+            "Open YouTube", "ओपन यूट्यूब", "What alarms are set?", "play Kya Hua Tera Wada", "Send Rahul a message that I'll be late", "व्हाट इज द टाइम", "प्ले अरिजीत सिंह सॉन्ग्स",
+            "Tell Rahul “मैं लेट आऊँगा”", "songs by Arijit", "do it", "YouTube", "turn on the torch",
+        ).forEach { assertFalse(it, Language.isHindi(it)) }
+    }
 }

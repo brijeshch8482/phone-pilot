@@ -22,6 +22,8 @@ data class Task(
     val addressed: Boolean = false,
     val earlier: List<LogEntry> = emptyList(),
 ) {
+    /** The language to answer in. */
+    val hindi = Language.isHindi(prompt)
     val active get() = state == TaskState.QUEUED || state == TaskState.RUNNING
 }
 

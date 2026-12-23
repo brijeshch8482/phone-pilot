@@ -56,10 +56,13 @@ class PilotService : AccessibilityService() {
             app.session.state.map { it.task?.active == true }.distinctUntilChanged().collect { active ->
                 if (!active) overlay.dismissPrompt()
                 overlay.showStop(active && voice == null)
-                overlay.showPointer(active)
                 if (active) show(Step.THINK)
                 if (active) voice?.taskStarted() else app.session.state.value.task?.let { voice?.taskEnded(it.state) }
             }
+        }
+        scope.launch {
+            // Something the microphone heard may turn out not to be a task, so that shows only once work begins.
+            app.session.state.map { it.task?.run { active && (!spoken || steps > 0) } == true }.distinctUntilChanged().collect { overlay.showPointer(it) }
         }
         scope.launch {
             app.voice.collect { on ->
@@ -79,7 +82,7 @@ class PilotService : AccessibilityService() {
         if (voice != null) return
         overlay.showBubble({ voice?.tap() }) { app.stopVoice(closeApp = true) }
         val mode = VoiceMode(
-            this, app.session, { app.settings.voiceLanguage }, { app.settings.nameOnly }, { state, text -> overlay.updateBubble(state, text) },
+            this, app.session, { app.settings.voiceLanguage }, { app.settings.nameOnly }, { app.settings.duringMusic }, { state, text -> overlay.updateBubble(state, text) },
             ::say, { tts?.stop() }, { app.stopVoice(closeApp = true) },
         )
         voice = mode

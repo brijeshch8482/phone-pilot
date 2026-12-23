@@ -24,7 +24,8 @@ Tap **Start voice mode**. The app goes to the background and a floating button a
 
 - **Talking to someone else:** it works out whether you are talking to it, and stays silent if not. Turn on **Only when I say "Pilot"** in Settings if it reacts too often.
 - **Permission:** it reads out what it is about to send and to whom, and asks. Say "हाँ, भेज दो" or "नहीं". If the answer isn't clear it asks again, and after three tries waits for a tap.
-- **When done** it only says "हो गया, ओके".
+- **When done** it only says "हो गया, ओके", or "Done, OK" in English.
+- **Language:** it asks and answers in the language of each command, Hindi or English.
 - **Pointer:** a mouse pointer shows where it taps and what it is doing.
 
 | Button | Meaning | Tap |
@@ -34,7 +35,9 @@ Tap **Start voice mode**. The app goes to the background and a floating button a
 | Blue | Saying the result | Skip it |
 | Grey | Paused, microphone off | Listen |
 
-Drag it anywhere. The cross ends voice mode, stops the task and closes the app. The microphone pauses while music plays, so that songs don't become commands, and after 2 minutes without speech.
+Drag it anywhere. The cross ends voice mode, stops the task and closes the app. It keeps listening until you pause it or turn it off. It waits only while it works or speaks, during calls, and while the screen is off, and then goes on by itself.
+
+While music or a video plays, start with the name: "Pilot, stop the music". Otherwise songs would become commands. If listening interrupts your music, turn off **Listen while music plays** in Settings.
 
 To switch account, use an API key, pick a model or update Claude Code, open **Settings** in the app.
 

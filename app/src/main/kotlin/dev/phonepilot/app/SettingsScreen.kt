@@ -58,6 +58,7 @@ fun SettingsScreen(app: PilotApp, openBlocked: () -> Unit, back: () -> Unit) {
             Toggle(R.string.set_speak, null, s.speak) { s.speak = it }
 
             Toggle(R.string.set_name, R.string.set_name_info, s.nameOnly) { s.nameOnly = it }
+            Toggle(R.string.set_music, R.string.set_music_info, s.duringMusic) { s.duringMusic = it }
 
             var language by remember { mutableStateOf(s.voiceLanguage) }
             Column {

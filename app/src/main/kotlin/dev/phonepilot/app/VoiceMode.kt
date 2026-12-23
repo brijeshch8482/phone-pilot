@@ -23,7 +23,7 @@ enum class VoiceState { LISTENING, WORKING, SPEAKING, PAUSED }
  * Listens for a command, waits while it is done, says the result and listens again. Main thread only.
  *
  * Questions of a task are asked aloud, and a spoken yes or no is enough.
- * It does not listen for commands while music plays, or the words of a song would become commands.
+ * It never stops listening by itself. When it can't listen, such as during a call, it goes on afterwards.
  */
 class VoiceMode(
     private val context: Context,
@@ -31,6 +31,8 @@ class VoiceMode(
     private val language: () -> String,
     /** Whether only commands that start with the app's name count. */
     private val nameOnly: () -> Boolean,
+    /** Whether to listen while music plays. */
+    private val duringMusic: () -> Boolean,
     private val show: (VoiceState, String) -> Unit,
     /** Says a text, then calls back. */
     private val speak: (String, () -> Unit) -> Unit,
@@ -45,8 +47,12 @@ class VoiceMode(
     private var question: Question? = null
     private var unclear = 0
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build()
-    private var lastHeard = SystemClock.elapsedRealtime()
     private var quickFailures = 0
+
+    /** Why it is waiting, if it will go on by itself. */
+    private var held: Int? = null
+    /** Whether this turn began while music played. Then only commands with the app's name count, not the words of a song. */
+    private var overMusic = false
     private var closed = false
 
     /** Changes with every new activity, so that late callbacks of the previous one are ignored. */
@@ -69,7 +75,6 @@ class VoiceMode(
 
     /** The floating button was tapped. */
     fun tap() {
-        lastHeard = SystemClock.elapsedRealtime()
         quickFailures = 0
         when (state) {
             VoiceState.LISTENING -> if (question == null) pause(R.string.voice_paused) else session.stop()
@@ -92,7 +97,6 @@ class VoiceMode(
 
     fun taskEnded(state: TaskState) {
         question = null
-        lastHeard = SystemClock.elapsedRealtime()
         val result = this.session.state.value.log.lastOrNull { it.kind == EntryKind.RESULT || it.kind == EntryKind.ERROR }?.text
         if (state == TaskState.STOPPED || state == TaskState.IGNORED || result == null) listen() else say(result) { listen() }
     }
@@ -119,7 +123,8 @@ class VoiceMode(
         say(text) { recognize() }
     }
 
-    private fun hindi() = language().startsWith("hi")
+    /** Questions are asked in the language of the command. */
+    private fun hindi() = session.state.value.task?.hindi ?: language().startsWith("hi")
 
     /** Uses [heard] as the answer to the open question. */
     private fun answer(asked: Question, heard: String) {
@@ -137,6 +142,7 @@ class VoiceMode(
 
     private fun enter(next: VoiceState, caption: String): Int {
         turn++
+        held = null
         recognizer?.cancel()
         state = next
         show(next, caption)
@@ -160,18 +166,30 @@ class VoiceMode(
         main.postDelayed({ if (mine == turn && !closed) action() }, delay)
     }
 
+    /** Listens for the next command, or as soon as that is possible. Only the user can switch it off. */
     private fun listen(force: Boolean = false, checks: Int = 0) {
         if (closed) return
+        overMusic = false
         if (!force) {
-            if (!power.isInteractive || SystemClock.elapsedRealtime() - lastHeard > IDLE_MS) return pause(R.string.voice_paused)
-            if (audio.mode != AudioManager.MODE_NORMAL) return pause(R.string.voice_paused)
+            // Nothing can be done with the screen off, and in a call the microphone is taken.
+            if (!power.isInteractive || audio.mode != AudioManager.MODE_NORMAL) return hold(R.string.voice_wait, 1000)
             if (audio.isMusicActive) {
                 // The beep of the last turn or our own voice may still be ending.
-                if (checks >= 3) return pause(R.string.voice_music)
-                return after(500) { listen(checks = checks + 1) }
+                if (checks < 3) return after(500) { listen(checks = checks + 1) }
+                if (!duringMusic()) return hold(R.string.voice_music, 1000)
+                overMusic = true
             }
         }
         recognize()
+    }
+
+    /** Waits with the microphone off, then tries again by itself. */
+    private fun hold(reason: Int, delay: Long) {
+        if (held != reason) {
+            enter(VoiceState.PAUSED, context.getString(reason))
+            held = reason
+        }
+        after(delay) { if (question == null) listen() else recognize() }
     }
 
     private fun recognize() {
@@ -198,7 +216,7 @@ class VoiceMode(
                 quickFailures = if (quick) quickFailures + 1 else 0
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> pause(R.string.voice_no_mic)
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> pause(R.string.voice_offline)
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> hold(R.string.voice_offline, 4000)
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> retry(300)
                     else -> {
                         recognizer?.destroy()
@@ -209,7 +227,7 @@ class VoiceMode(
             }
 
             private fun retry(delay: Long) {
-                if (quickFailures >= 5) pause(R.string.no_speech)
+                if (quickFailures >= 5) hold(R.string.voice_wait, 10_000)
                 else after(delay) { if (question == null) listen() else recognize() }
             }
 
@@ -238,12 +256,8 @@ class VoiceMode(
         when {
             VoiceWords.endsVoiceMode(command) -> end()
             // Not for the app, or only its name.
-            (named == null && nameOnly()) || command.isBlank() -> {
-                if (named != null) lastHeard = SystemClock.elapsedRealtime()
-                listen()
-            }
+            (named == null && (nameOnly() || overMusic)) || command.isBlank() -> listen()
             else -> {
-                lastHeard = SystemClock.elapsedRealtime()
                 if (session.submitSpoken(command, started, addressed = named != null)) enter(VoiceState.WORKING, command) else listen()
             }
         }
@@ -251,7 +265,5 @@ class VoiceMode(
 
     private companion object {
         const val MAX_UNCLEAR = 3
-        /** After this long without a word the microphone is switched off until the button is tapped. */
-        const val IDLE_MS = 120_000L
     }
 }

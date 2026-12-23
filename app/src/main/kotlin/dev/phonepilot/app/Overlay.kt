@@ -45,7 +45,7 @@ class Overlay(private val service: PilotService, private val onStop: () -> Unit)
     var onQuestion: ((Question) -> Unit)? = null
 
     override fun approve(approval: Approval): Boolean {
-        val hindi = service.resources.configuration.locales[0].language == "hi"
+        val hindi = service.pilot.session.state.value.task?.hindi == true
         return prompt(service.getString(R.string.approve_title), approvalText(approval, hindi), 90) { Question.YesNo(approval, it) } != null
     }
 

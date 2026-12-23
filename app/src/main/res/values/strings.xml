@@ -80,11 +80,11 @@
     <string name="voice_listening">Listening…</string>
     <string name="voice_pause">Pause listening</string>
     <string name="voice_paused">Tap to speak</string>
-    <string name="voice_music">Sound is playing. Tap to speak</string>
-    <string name="voice_offline">No internet. Tap to try again</string>
+    <string name="voice_music">Listens again after the music</string>
+    <string name="voice_offline">No internet. Trying again</string>
     <string name="voice_no_mic">Allow the microphone for Phone Pilot</string>
     <string name="voice_language">Voice language</string>
-    <string name="voice_info">While voice mode listens, your phone\'s speech service turns sound into text, usually over the internet. The microphone pauses while music plays and after 2 minutes without speech.</string>
+    <string name="voice_info">It answers in the language you speak. The Hindi setting understands English too. While voice mode listens, your phone\'s speech service turns sound into text, usually over the internet. It keeps listening until you pause it or turn voice mode off.</string>
     <string name="guide_claude">Set up Claude or ChatGPT</string>
     <string name="choose_info">Choose what does the thinking. You need a paid subscription for it. The download is about 200 MB and needs 1 GB free; use Wi-Fi and keep the app open. You can add the other one later in Settings.</string>
     <string name="install_claude">Install Claude</string>
@@ -115,4 +115,7 @@
     <string name="do_wait">Waiting</string>
     <string name="do_read">Reading the screen</string>
     <string name="do_think">Thinking</string>
+    <string name="voice_wait">Listens again soon</string>
+    <string name="set_music">Listen while music plays</string>
+    <string name="set_music_info">While music or a video plays, start with the name, such as \"Pilot, stop the music\". Turn this off if listening interrupts your music.</string>
 </resources>

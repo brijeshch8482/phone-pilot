@@ -44,9 +44,10 @@ class VoiceModeTest {
     private val spoken = mutableListOf<String>()
     private var ended = false
     private var nameOnly = false
+    private var duringMusic = true
     private var caption = ""
     private val mode = VoiceMode(
-        context, session, { "hi-IN" }, { nameOnly }, { _, text -> caption = text },
+        context, session, { "hi-IN" }, { nameOnly }, { duringMusic }, { _, text -> caption = text },
         { text, done -> spoken += text; done() }, {}, { ended = true },
     )
 
@@ -81,33 +82,67 @@ class VoiceModeTest {
         assertEquals(2, session.state.value.task!!.earlier.size)
     }
 
-    @Test fun silenceKeepsListeningForAWhile() {
-        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-        settle(1000)
-        assertEquals(VoiceState.LISTENING, mode.state)
-        ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.MINUTES)
-        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-        settle(1000)
+    @Test fun silenceNeverEndsListening() {
+        repeat(5) {
+            settle(10 * 60_000)
+            ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            settle(1000)
+            assertEquals(VoiceState.LISTENING, mode.state)
+        }
+        mode.tap() // Only the user pauses it.
+        settle(10 * 60_000)
         assertEquals(VoiceState.PAUSED, mode.state)
-        mode.tap()
+    }
+
+    @Test fun goesOnByItselfAfterACallAScreenOffAndNoInternet() {
+        val power = shadowOf(context.getSystemService(android.os.PowerManager::class.java))
+        listOf<(Boolean) -> Unit>(
+            { on -> audio.mode = if (on) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL },
+            { on -> power.setIsInteractive(!on) },
+        ).forEach { trouble ->
+            trouble(true)
+            ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            settle(30 * 60_000)
+            assertEquals(VoiceState.PAUSED, mode.state)
+            trouble(false)
+            settle(2000)
+            assertEquals(VoiceState.LISTENING, mode.state)
+        }
+        repeat(8) {
+            ears.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+            assertEquals(VoiceState.PAUSED, mode.state)
+            settle(12_000)
+            assertEquals(VoiceState.LISTENING, mode.state)
+        }
+        repeat(8) { ears.triggerOnError(SpeechRecognizer.ERROR_CLIENT); settle(12_000) }
         assertEquals(VoiceState.LISTENING, mode.state)
     }
 
-    @Test fun songsAreNotCommands() {
-        hear("गाना चलाओ")
-        val task = session.take(0)!!
-        mode.taskStarted()
+    @Test fun overMusicOnlyItsNameCounts() {
         shadowOf(audio).setIsMusicActive(true)
-        session.event(task.id, "result", "चल गया")
-        mode.taskEnded(TaskState.DONE)
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        settle()
+        assertEquals(VoiceState.LISTENING, mode.state)
+        hear("तेरे बिना जिया जाए ना")
+        assertEquals(null, session.state.value.task)
+        settle()
+        hear("पायलट गाना बंद करो")
+        assertEquals("गाना बंद करो", session.state.value.task?.prompt)
+    }
+
+    @Test fun canWaitForTheMusicToEnd() {
+        duringMusic = false
+        shadowOf(audio).setIsMusicActive(true)
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
         settle()
         assertEquals(VoiceState.PAUSED, mode.state)
-        mode.tap() // The user can still speak over the music.
+        shadowOf(audio).setIsMusicActive(false)
+        settle(3000)
         assertEquals(VoiceState.LISTENING, mode.state)
     }
 
-    private fun ask(question: Question) {
-        hear("राहुल को मैसेज लिखो")
+    private fun ask(question: Question, command: String = "राहुल को मैसेज लिखो") {
+        hear(command)
         session.take(0)
         mode.taskStarted()
         mode.asked(question)
@@ -133,6 +168,17 @@ class VoiceModeTest {
         hear("हाँ भेज दो")
         assertEquals("yes", question.answer.get())
         assertEquals(VoiceState.WORKING, mode.state)
+    }
+
+    @Test fun asksInEnglishAfterAnEnglishCommand() {
+        val question = Question.YesNo(Approval(AskKind.SEND, "WhatsApp", "Send", "I will be late", "Rahul"), CompletableFuture())
+        ask(question, "send Rahul a message that I will be late")
+        assertEquals("WhatsApp: shall I send “I will be late” to Rahul?", spoken.last())
+        hear("the weather is nice")
+        settle(1000)
+        assertEquals("Yes or no?", spoken.last())
+        hear("yes send it")
+        assertEquals("yes", question.answer.get())
     }
 
     @Test fun aSpokenNoDoesNotSend() {

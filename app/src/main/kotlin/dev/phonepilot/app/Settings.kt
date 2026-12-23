@@ -38,6 +38,10 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("name_only", false)
         set(v) = prefs.edit { putBoolean("name_only", v) }
 
+    var duringMusic: Boolean
+        get() = prefs.getBoolean("during_music", true)
+        set(v) = prefs.edit { putBoolean("during_music", v) }
+
     var agent: Agent
         get() = if (prefs.getString("agent", null) == Agent.CODEX.name) Agent.CODEX else Agent.CLAUDE
         set(v) = prefs.edit { putString("agent", v.name) }
