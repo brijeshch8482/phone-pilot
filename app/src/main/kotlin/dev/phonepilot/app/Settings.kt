@@ -50,5 +50,10 @@ class Settings(context: Context) {
         get() = prefs.getString("key", null)
         set(v) = prefs.edit { putString("key", v) }
 
+    fun setBlocked(packageName: String, on: Boolean) {
+        val name = packageName.lowercase()
+        blockedText = (if (on) blocked + name else blocked - name).sorted().joinToString("\n")
+    }
+
     val blocked get() = blockedText.lines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
 }

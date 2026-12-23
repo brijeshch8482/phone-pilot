@@ -101,7 +101,7 @@ class PhoneTools(
 
     private fun current(): Screen {
         val screen = phone.screen() ?: throw ToolError("The screen can't be read right now. It may be locked. Try wait.")
-        (policy.app(screen.packageName) as? Decision.Deny)?.let {
+        (policy.screen(screen) as? Decision.Deny)?.let {
             last = null
             throw ToolError("${it.reason} Press home to leave it, or tell the user to do this part.")
         }
@@ -215,7 +215,7 @@ class PhoneTools(
         }
     }
 
-    private fun allowedApps() = phone.apps().filterNot { policy.isBlocked(it.packageName) }.sortedBy { it.name.lowercase() }
+    private fun allowedApps() = phone.apps().filterNot { policy.isBlocked(it.packageName, it.name) }.sortedBy { it.name.lowercase() }
 
     private fun open(args: Args): ToolResult {
         val wanted = args.string("app").trim()
@@ -227,7 +227,7 @@ class PhoneTools(
                 hits.firstOrNull()
             }
             ?: throw ToolError("No installed app matches \"$wanted\". Use list_apps.")
-        return act(policy.app(match.packageName), "Open ${match.name}") { phone.openApp(match.packageName) }
+        return act(policy.app(match.packageName, match.name), "Open ${match.name}") { phone.openApp(match.packageName) }
     }
 
     private class Args(private val json: JsonObject) {

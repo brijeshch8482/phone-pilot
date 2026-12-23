@@ -29,6 +29,27 @@ class PolicyTest {
     @Test fun blocksAppsTheUserAdds() =
         assertTrue(Policy("me", { setOf("in.amazon.mshop.android.shopping") }).isBlocked("in.amazon.mShop.android.shopping"))
 
+    @Test fun blocksMoneyAppsByName() {
+        listOf("Slice UPI", "Samsung Pay", "BharatPe", "Union Bank", "KreditBee Loan", "GPay").forEach {
+            assertTrue(it, policy.isBlocked("x.y.z", it))
+        }
+        listOf("Google Play Music", "Display", "WhatsApp", "Clock", "Spotify", "YouTube", "Credits").forEach {
+            assertFalse(it, policy.isBlocked("x.y.z", it))
+        }
+    }
+
+    @Test fun blocksMoneyPagesInBrowsers() {
+        fun page(address: String) = policy.screen(
+            Screen("com.brave.browser", "Brave", 9, 9, listOf(el(address, "com.brave.browser:id/url_bar"))),
+        )
+        listOf("retail.onlinesbi.sbi", "https://netbanking.hdfcbank.com/x", "paytm.com", "api.razorpay.com/v1", "pay.google.com").forEach {
+            assertTrue(it, page(it) is Decision.Deny)
+        }
+        listOf("youtube.com/watch?v=bank", "en.wikipedia.org/wiki/Bank", "sbi interest rate", "github.com", "display.com").forEach {
+            assertEquals(it, Decision.Allow, page(it))
+        }
+    }
+
     @Test fun allowsEverydayApps() {
         listOf("com.whatsapp", "com.google.android.youtube", "com.android.chrome", "com.spotify.music", "com.google.android.apps.maps",
             "com.sec.android.app.launcher", "com.android.systemui").forEach { assertFalse(it, policy.isBlocked(it)) }

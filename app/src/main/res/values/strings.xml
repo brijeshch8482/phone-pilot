@@ -8,12 +8,7 @@
     <string name="back">Back</string>
     <string name="settings">Settings</string>
     <string name="cancel">Cancel</string>
-    <string name="turn_on">Turn on</string>
     <string name="control_on">Phone control is on</string>
-    <string name="control_off">Phone control is off</string>
-    <string name="disclosure_title">Turn on phone control</string>
-    <string name="disclosure">Phone Pilot uses the Accessibility permission to read the screen and tap, type and scroll for you. It does this only while a task you gave is running.\n\nDuring a task, text on the screen is sent to Claude. Passwords, card numbers and one-time codes are removed, but this can miss some. Banking and payment apps are blocked.\n\nIn the next screen, choose Phone Pilot and turn it on. If Android says the setting is restricted, open App info for Phone Pilot, tap the menu at the top right, and choose Allow restricted settings.</string>
-    <string name="open_settings">Open settings</string>
     <string name="empty">Give a task by typing or speaking. For example: open YouTube and search for Arijit Singh songs.</string>
     <string name="working">Working…</string>
     <string name="starting">Starting Claude…</string>
@@ -24,8 +19,6 @@
     <string name="set_shots_info">Helps in apps with unreadable screens. Codes and card numbers can\'t be removed from pictures.</string>
     <string name="set_speak">Speak the result</string>
     <string name="set_steps">Step limit per task: %1$d</string>
-    <string name="set_blocked">More blocked apps</string>
-    <string name="set_blocked_info">Package names, one per line. Banking, payment, password and settings apps are always blocked.</string>
     <string name="clear_log">Clear history</string>
     <string name="allow">Allow</string>
     <string name="deny">Don\'t allow</string>
@@ -36,8 +29,6 @@
     <string name="control_error">Phone control could not start. Turn it off and on again.</string>
     <string name="service_description">Lets Phone Pilot read the screen and tap, type and scroll for you, only while a task you gave is running. The screen text is sent to Claude through your own account.</string>
     <string name="claude_on">Claude is ready</string>
-    <string name="claude_off">Claude is not set up</string>
-    <string name="setup_title">Set up Claude</string>
     <string name="install_info">Downloads Claude Code and a small Linux system, about 200 MB. It needs 1 GB free during setup and uses about 500 MB after. Use Wi-Fi and keep the app open.</string>
     <string name="install">Install</string>
     <string name="retry">Try again</string>
@@ -67,4 +58,25 @@
     <string name="update_claude">Update Claude Code</string>
     <string name="model">Model</string>
     <string name="model_default">Default</string>
+    <string name="guide_claude">Set up Claude</string>
+    <string name="no_internet">The internet connection dropped. Check Wi-Fi, turn off any VPN or ad blocker, and try again. It continues where it stopped.</string>
+    <string name="guide_title">Set up in 3 steps</string>
+    <string name="guide_control">Turn on phone control</string>
+    <string name="guide_control_do">1. Tap the button below.\n2. Find Phone Pilot. It may be under Downloaded apps or Installed apps.\n3. Turn on the main switch, \"Use Phone Pilot\".\n4. Tap Allow.\n\nLeave \"Phone Pilot shortcut\" off. You don\'t need to change anything else there.</string>
+    <string name="guide_privacy">During a task, screen text is sent to Claude. Passwords, card numbers and one-time codes are removed, but some can be missed. It works only while your task is running.</string>
+    <string name="guide_control_button">Open Accessibility settings</string>
+    <string name="guide_restricted">Does it say \"Restricted setting\"? Tap OK there, come back and tap the button below. Then tap ⋮ at the top right, choose Allow restricted settings, and do the steps above again.</string>
+    <string name="guide_restricted_button">Open app info</string>
+    <string name="guide_battery">Let it run in the background</string>
+    <string name="guide_battery_do">Tap the button and choose Allow. Without this, Android may close Phone Pilot in the middle of a task.</string>
+    <string name="guide_battery_button">Allow</string>
+    <string name="guide_done">Done</string>
+    <string name="blocked_title">Blocked apps</string>
+    <string name="blocked_open">See and change blocked apps</string>
+    <string name="set_blocked_info">Phone Pilot can\'t open, read or tap in these. You can still use them yourself.</string>
+    <string name="blocked_always">Always blocked on this phone</string>
+    <string name="blocked_always_info">Payment, bank, password and settings apps found on this phone. These can\'t be unblocked. Bank and payment pages in common browsers are blocked too.</string>
+    <string name="blocked_other">Block more apps</string>
+    <string name="blocked_other_info">Is a bank or payment app in this list? Turn it on to block it.</string>
+    <string name="blocked_label">Blocked</string>
 </resources>

@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -40,7 +39,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: PilotApp, back: () -> Unit) {
+fun SettingsScreen(app: PilotApp, openBlocked: () -> Unit, back: () -> Unit) {
     val s = app.settings
     Scaffold(topBar = {
         TopAppBar(
@@ -63,12 +62,11 @@ fun SettingsScreen(app: PilotApp, back: () -> Unit) {
                 Slider(steps.toFloat(), { steps = it.toInt() }, valueRange = 20f..200f, steps = 17, onValueChangeFinished = { s.maxSteps = steps })
             }
 
-            var blocked by remember { mutableStateOf(s.blockedText) }
-            OutlinedTextField(
-                blocked, { blocked = it; s.blockedText = it }, Modifier.fillMaxWidth(), minLines = 2,
-                label = { Text(stringResource(R.string.set_blocked)) },
-                supportingText = { Text(stringResource(R.string.set_blocked_info)) },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.blocked_title))
+                Info(R.string.set_blocked_info)
+                OutlinedButton(openBlocked) { Text(stringResource(R.string.blocked_open)) }
+            }
 
             OutlinedButton({ app.session.clearLog() }) { Text(stringResource(R.string.clear_log)) }
         }

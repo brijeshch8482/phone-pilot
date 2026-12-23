@@ -35,11 +35,14 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
                 var settings by rememberSaveable { mutableStateOf(false) }
                 val login by pilot.login.collectAsState()
+                var blocked by rememberSaveable { mutableStateOf(false) }
                 BackHandler(settings) { settings = false }
+                BackHandler(blocked) { blocked = false }
                 BackHandler(login != null) { pilot.closeLogin() }
                 val terminal = login
                 if (terminal != null) LoginScreen(pilot, terminal)
-                else if (settings) SettingsScreen(pilot) { settings = false }
+                else if (blocked) BlockedAppsScreen(pilot) { blocked = false }
+                else if (settings) SettingsScreen(pilot, { blocked = true }) { settings = false }
                 else HomeScreen(pilot) { settings = true }
             }
         }

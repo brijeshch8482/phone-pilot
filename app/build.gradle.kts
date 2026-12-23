@@ -15,8 +15,8 @@ android {
         minSdk = 30
         // Later targets may not run downloaded programs, and Claude Code is one. Termux does the same.
         targetSdk = 28
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {
@@ -29,6 +29,7 @@ android {
     buildFeatures { compose = true }
     // proot must exist as a file on the phone, not only inside the APK.
     packaging { jniLibs.useLegacyPackaging = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     lint { disable += "ExpiredTargetSdkVersion" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -49,4 +50,9 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

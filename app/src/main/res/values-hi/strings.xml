@@ -7,12 +7,7 @@
     <string name="back">वापस</string>
     <string name="settings">सेटिंग्स</string>
     <string name="cancel">रद्द करें</string>
-    <string name="turn_on">चालू करें</string>
     <string name="control_on">फ़ोन कंट्रोल चालू है</string>
-    <string name="control_off">फ़ोन कंट्रोल बंद है</string>
-    <string name="disclosure_title">फ़ोन कंट्रोल चालू करें</string>
-    <string name="disclosure">Phone Pilot आपकी तरफ़ से स्क्रीन पढ़ने, टैप, टाइप और स्क्रॉल करने के लिए Accessibility अनुमति इस्तेमाल करता है। यह सिर्फ़ तब होता है जब आपका दिया काम चल रहा हो।\n\nकाम के दौरान स्क्रीन का टेक्स्ट Claude को भेजा जाता है। पासवर्ड, कार्ड नंबर और OTP हटा दिए जाते हैं, पर कभी-कभी कुछ छूट सकता है। बैंकिंग और पेमेंट ऐप ब्लॉक हैं।\n\nअगली स्क्रीन पर Phone Pilot चुनकर चालू करें। अगर Android \"restricted setting\" कहे, तो Phone Pilot की App info खोलें, ऊपर दाईं ओर मेनू दबाएँ और Allow restricted settings चुनें।</string>
-    <string name="open_settings">सेटिंग्स खोलें</string>
     <string name="empty">लिखकर या बोलकर काम बताएँ। जैसे: YouTube खोलो और अरिजीत सिंह के गाने सर्च करो।</string>
     <string name="working">काम चल रहा है…</string>
     <string name="starting">Claude शुरू हो रहा है…</string>
@@ -23,8 +18,6 @@
     <string name="set_shots_info">जिन ऐप की स्क्रीन पढ़ी नहीं जाती, उनमें मदद करता है। तस्वीरों से OTP और कार्ड नंबर नहीं हटाए जा सकते।</string>
     <string name="set_speak">नतीजा बोलकर बताएँ</string>
     <string name="set_steps">हर काम में ज़्यादा से ज़्यादा कदम: %1$d</string>
-    <string name="set_blocked">और ब्लॉक किए गए ऐप</string>
-    <string name="set_blocked_info">पैकेज नाम, हर लाइन में एक। बैंकिंग, पेमेंट, पासवर्ड और सेटिंग्स ऐप हमेशा ब्लॉक रहते हैं।</string>
     <string name="clear_log">हिस्ट्री मिटाएँ</string>
     <string name="allow">हाँ, करो</string>
     <string name="deny">मत करो</string>
@@ -35,8 +28,6 @@
     <string name="control_error">फ़ोन कंट्रोल शुरू नहीं हुआ। इसे बंद करके दोबारा चालू करें।</string>
     <string name="service_description">Phone Pilot को स्क्रीन पढ़ने, टैप, टाइप और स्क्रॉल करने देता है, सिर्फ़ तब जब आपका दिया काम चल रहा हो। स्क्रीन का टेक्स्ट आपके अपने अकाउंट से Claude को भेजा जाता है।</string>
     <string name="claude_on">Claude तैयार है</string>
-    <string name="claude_off">Claude सेट नहीं है</string>
-    <string name="setup_title">Claude सेट करें</string>
     <string name="install_info">Claude Code और एक छोटा Linux सिस्टम डाउनलोड होगा, करीब 200 MB। सेटअप के समय 1 GB खाली जगह चाहिए, बाद में करीब 500 MB लगेगी। Wi-Fi इस्तेमाल करें और ऐप खुला रखें।</string>
     <string name="install">इंस्टॉल करें</string>
     <string name="retry">दोबारा कोशिश करें</string>
@@ -65,4 +56,25 @@
     <string name="update_claude">Claude Code अपडेट करें</string>
     <string name="model">मॉडल</string>
     <string name="model_default">डिफ़ॉल्ट</string>
+    <string name="guide_claude">Claude सेट करें</string>
+    <string name="no_internet">इंटरनेट टूट गया। Wi-Fi देखें, VPN या ad blocker बंद करें और दोबारा कोशिश करें। यह वहीं से आगे बढ़ेगा।</string>
+    <string name="guide_title">3 स्टेप में सेटअप</string>
+    <string name="guide_control">फ़ोन कंट्रोल चालू करें</string>
+    <string name="guide_control_do">1. नीचे का बटन दबाएँ।\n2. Phone Pilot ढूँढें। यह Downloaded apps या Installed apps में हो सकता है।\n3. सबसे ऊपर वाला स्विच \"Use Phone Pilot\" चालू करें।\n4. Allow दबाएँ।\n\n\"Phone Pilot shortcut\" को बंद ही रहने दें। वहाँ और कुछ नहीं बदलना है।</string>
+    <string name="guide_privacy">काम के दौरान स्क्रीन का टेक्स्ट Claude को भेजा जाता है। पासवर्ड, कार्ड नंबर और OTP हटा दिए जाते हैं, पर कुछ छूट सकता है। यह सिर्फ़ आपका काम चलते समय होता है।</string>
+    <string name="guide_control_button">Accessibility सेटिंग्स खोलें</string>
+    <string name="guide_restricted">\"Restricted setting\" लिखा आया? वहाँ OK दबाएँ, वापस आएँ और नीचे का बटन दबाएँ। फिर ऊपर दाईं ओर ⋮ दबाकर Allow restricted settings चुनें, और ऊपर के स्टेप दोबारा करें।</string>
+    <string name="guide_restricted_button">App info खोलें</string>
+    <string name="guide_battery">बैकग्राउंड में चलने दें</string>
+    <string name="guide_battery_do">बटन दबाएँ और Allow चुनें। इसके बिना Android काम के बीच में Phone Pilot को बंद कर सकता है।</string>
+    <string name="guide_battery_button">अनुमति दें</string>
+    <string name="guide_done">हो गया</string>
+    <string name="blocked_title">ब्लॉक किए गए ऐप</string>
+    <string name="blocked_open">ब्लॉक ऐप देखें और बदलें</string>
+    <string name="set_blocked_info">Phone Pilot इन्हें न खोल सकता है, न पढ़ सकता है, न इनमें टैप कर सकता है। आप खुद इन्हें पहले की तरह इस्तेमाल कर सकते हैं।</string>
+    <string name="blocked_always">इस फ़ोन पर हमेशा ब्लॉक</string>
+    <string name="blocked_always_info">इस फ़ोन में मिले पेमेंट, बैंक, पासवर्ड और सेटिंग्स ऐप। इन्हें अनब्लॉक नहीं किया जा सकता। आम ब्राउज़र में खुले बैंक और पेमेंट पेज भी ब्लॉक हैं।</string>
+    <string name="blocked_other">और ऐप ब्लॉक करें</string>
+    <string name="blocked_other_info">कोई बैंक या पेमेंट ऐप इस लिस्ट में है? उसे ब्लॉक करने के लिए चालू करें।</string>
+    <string name="blocked_label">ब्लॉक</string>
 </resources>

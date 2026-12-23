@@ -3,7 +3,6 @@ package dev.phonepilot.app
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.provider.Settings as SystemSettings
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,12 +23,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -40,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +79,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Status(control, claude)
+            if (control == ControlState.ON && claude) Status()
             if (task != null) {
                 Text(
                     stringResource(if (task.steps == 0 || task.state == TaskState.QUEUED) R.string.starting else R.string.working),
@@ -94,7 +89,7 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             when {
-                !claude -> ClaudeSetup(app, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp))
+                !claude || control != ControlState.ON -> SetupGuide(app)
                 state.log.isNotEmpty() -> History(state.log)
                 else -> Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(stringResource(R.string.empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -105,43 +100,16 @@ fun HomeScreen(app: PilotApp, openSettings: () -> Unit) {
 }
 
 @Composable
-private fun Status(control: ControlState, claude: Boolean) {
-    val context = LocalContext.current
-    var disclosure by rememberSaveable { mutableStateOf(false) }
+private fun Status() {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusLine(
-                    control == ControlState.ON,
-                    when (control) {
-                        ControlState.ON -> R.string.control_on
-                        ControlState.OFF -> R.string.control_off
-                        ControlState.ERROR -> R.string.control_error
-                    },
-                    Modifier.weight(1f),
-                )
-                if (control == ControlState.OFF) TextButton({ disclosure = true }) { Text(stringResource(R.string.turn_on)) }
-            }
-            StatusLine(claude, if (claude) R.string.claude_on else R.string.claude_off)
+            StatusLine(true, R.string.control_on)
+            StatusLine(true, R.string.claude_on)
         }
-    }
-    if (disclosure) {
-        AlertDialog(
-            onDismissRequest = { disclosure = false },
-            title = { Text(stringResource(R.string.disclosure_title)) },
-            text = { Text(stringResource(R.string.disclosure), Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = {
-                TextButton({
-                    disclosure = false
-                    context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) { Text(stringResource(R.string.open_settings)) }
-            },
-            dismissButton = { TextButton({ disclosure = false }) { Text(stringResource(R.string.cancel)) } },
-        )
     }
 }
 

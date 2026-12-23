@@ -15,18 +15,33 @@ class Policy(
     private val userBlocked: () -> Set<String> = { emptySet() },
     private val confirmEverything: () -> Boolean = { false },
 ) {
-    fun isBlocked(pkg: String): Boolean {
+    fun isBlocked(pkg: String, name: String = "") = isAlwaysBlocked(pkg, name) || pkg.lowercase() in userBlocked()
+
+    /** Blocked by the built-in rules, whatever the user's own list says. */
+    fun isAlwaysBlocked(pkg: String, name: String = ""): Boolean {
         val p = pkg.lowercase()
-        return p == ownPackage || p in blockedPackages || p in userBlocked() ||
+        return p == ownPackage || p in blockedPackages || blockedNames.containsMatchIn(name) ||
             p.split('.', '_').any { part -> blockedParts.any { part.contains(it) } || part in blockedExactParts }
     }
 
-    fun app(pkg: String): Decision =
-        if (isBlocked(pkg)) Decision.Deny("$pkg is blocked: Phone Pilot never reads or controls banking, payment, password, settings or terminal apps.")
+    fun app(pkg: String, name: String = ""): Decision =
+        if (isBlocked(pkg, name)) Decision.Deny("$pkg is blocked: Phone Pilot never reads or controls banking, payment, password, settings or terminal apps.")
         else Decision.Allow
 
+    /** Checks the open app and, in a browser, the address of the open page. */
+    fun screen(screen: Screen): Decision {
+        val base = app(screen.packageName, screen.appName)
+        if (base != Decision.Allow) return base
+        val address = screen.elements.firstOrNull { e -> addressFields.any { e.viewId.endsWith(it) } }?.label ?: return Decision.Allow
+        val host = address.trim().substringAfter("://").substringBefore('/').substringBefore('?').lowercase()
+        // Without a dot it is a search, not an address.
+        return if ('.' in host && ' ' !in host && moneySites.containsMatchIn(host)) {
+            Decision.Deny("The page $host is blocked: Phone Pilot never reads or controls banking and payment pages.")
+        } else Decision.Allow
+    }
+
     fun tap(screen: Screen, target: Element?): Decision {
-        val base = app(screen.packageName)
+        val base = screen(screen)
         if (base != Decision.Allow) return base
         val where = screen.appName
         if (target == null) return Decision.Ask("$where: tap a spot with no known button?")
@@ -39,7 +54,7 @@ class Policy(
     }
 
     fun type(screen: Screen, target: Element?, text: String): Decision {
-        val base = app(screen.packageName)
+        val base = screen(screen)
         if (base != Decision.Allow) return base
         if (target?.password == true) return Decision.Deny("Password fields must be filled in by the user.")
         return if (confirmEverything()) Decision.Ask("${screen.appName}: type \"${text.take(120)}\"?") else Decision.Allow
@@ -47,7 +62,7 @@ class Policy(
 
     /** Enter submits a form or sends a message unless the field is clearly for searching. */
     fun enter(screen: Screen): Decision {
-        val base = app(screen.packageName)
+        val base = screen(screen)
         if (base != Decision.Allow) return base
         val field = screen.focusedField()
         val hint = "${field?.viewId?.substringAfterLast('/')} ${field?.role}".lowercase()
@@ -81,6 +96,7 @@ class Policy(
             "com.paypal.android.p2pmobile",
             "in.amazon.mshop.android.shopping", // Amazon Pay is part of the shopping app
             "com.amazon.mshop.android.shopping",
+            "com.freecharge.android",
             "com.x8bit.bitwarden",
             "com.agilebits.onepassword",
             "com.onepassword.android",
@@ -97,6 +113,26 @@ class Policy(
             "password", "bitwarden", "lastpass", "keepass", "dashlane", "securitycenter", "termux", "netbanking",
         )
         private val blockedExactParts = setOf("upi", "bhim", "yono", "imobile", "hdfc", "icici", "sbi", "kotak", "axis", "pnb", "settings")
+
+        /** Catches payment and bank apps whose package name says nothing. */
+        private val blockedNames = Regex(
+            "\\b(bank|banking|netbanking|upi|bhim|yono|wallet|paytm|phonepe|bharatpe|mobikwik|freecharge|cred|" +
+                "loan|loans|credit card|trading|demat|mutual funds?|authenticator|password manager)\\b|pay\\b|\\bpayments?\\b|बैंक|भुगतान|पेमेंट",
+            RegexOption.IGNORE_CASE,
+        )
+
+        private val addressFields = listOf(
+            ":id/url_bar", // Chrome, Brave, Edge
+            ":id/location_bar_edit_text", // Samsung Internet
+            ":id/mozac_browser_toolbar_url_view", // Firefox
+            ":id/url_field", // Opera
+            ":id/omnibarTextInput", // DuckDuckGo
+        )
+
+        private val moneySites = Regex(
+            "bank|paytm|phonepe|razorpay|billdesk|ccavenue|cashfree|payu|paypal|stripe|juspay|bhim|npci|mobikwik|freecharge|instamojo|" +
+                "(^|[.-])(pay|payments?|checkout|upi|sbi|onlinesbi|hdfc|icici|axis|kotak|pnb|yono|wallet|cred|zerodha|groww)([.-]|\$)",
+        )
 
         private val riskyWords = Regex(
             "\\b(send|post|publish|share|reply|submit|comment|delete|remove|erase|clear|discard|uninstall|install|" +

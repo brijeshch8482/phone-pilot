@@ -17,9 +17,13 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
 sealed interface InstallState {
     data object Missing : InstallState
@@ -67,7 +71,7 @@ class LinuxEnv(private val context: Context) {
                 installed.value = true
                 InstallState.Ready
             } catch (e: IOException) {
-                InstallState.Failed(e.message ?: e.javaClass.simpleName)
+                InstallState.Failed(if (isOffline(e)) context.getString(R.string.no_internet) else e.message ?: e.javaClass.simpleName)
             } catch (e: JSONException) {
                 InstallState.Failed("Unexpected answer from the download server")
             }
@@ -95,6 +99,7 @@ class LinuxEnv(private val context: Context) {
             linuxDone.createNewFile()
         }
 
+        state.value = InstallState.Working(R.string.step_claude, null)
         val release = JSONObject(fetch("$NPM/@anthropic-ai%2Fclaude-code-${platform.npm}/latest")).getJSONObject("dist")
         val integrity = release.getString("integrity").removePrefix("sha512-")
         if (marker.exists() && marker.readText() == integrity) return
@@ -126,11 +131,25 @@ class LinuxEnv(private val context: Context) {
         return c
     }
 
+    private fun isOffline(e: IOException) =
+        e is UnknownHostException || e is SocketException || e is SocketTimeoutException || e is SSLException
+
     private fun fetch(url: String): String {
-        val c = open(url)
-        if (c.responseCode != 200) throw IOException("Download failed (${c.responseCode})")
-        return c.inputStream.bufferedReader().use { it.readText() }
+        var attempt = 0
+        while (true) {
+            try {
+                val c = open(url)
+                if (c.responseCode != 200) throw IOException("Download failed (${c.responseCode})")
+                return c.inputStream.bufferedReader().use { it.readText() }
+            } catch (e: IOException) {
+                if (++attempt >= ATTEMPTS) throw e
+                Thread.sleep(pause(attempt))
+            }
+        }
     }
+
+    /** Mobile connections often drop for some seconds; all tries together wait about a minute. */
+    private fun pause(attempt: Int) = minOf(2000L * attempt, 10_000L)
 
     /** Downloads to [file], continuing a partial one, and deletes it if [valid] rejects its hash. */
     private fun download(url: String, file: File, step: Int, algorithm: String, valid: (ByteArray) -> Boolean) {
@@ -139,8 +158,9 @@ class LinuxEnv(private val context: Context) {
         base.listFiles { f -> f.name.startsWith("part-") && f != part }?.forEach { it.delete() }
         var attempt = 0
         while (true) {
+            val before = part.length()
             try {
-                val c = open(url, part.length())
+                val c = open(url, before)
                 val resumed = c.responseCode == 206
                 // 416: the partial file already holds everything.
                 if (c.responseCode != 416) {
@@ -163,8 +183,9 @@ class LinuxEnv(private val context: Context) {
                 }
                 break
             } catch (e: IOException) {
-                if (++attempt >= 4) throw e
-                Thread.sleep(2000L * attempt)
+                if (part.length() > before) attempt = 0
+                if (++attempt >= ATTEMPTS) throw e
+                Thread.sleep(pause(attempt))
             }
         }
         val digest = MessageDigest.getInstance(algorithm)
@@ -281,6 +302,7 @@ class LinuxEnv(private val context: Context) {
     companion object {
         const val CLAUDE = "usr/local/bin/claude"
         private const val UBUNTU = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
+        private const val ATTEMPTS = 9
         private const val NPM = "https://registry.npmjs.org"
     }
 }

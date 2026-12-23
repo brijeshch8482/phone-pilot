@@ -11,13 +11,12 @@ This is a personal project and an early version. It is not meant for the Play St
 You need a 64-bit phone with Android 11 or later, 1 GB of free space and Wi-Fi.
 
 1. **Install the app.** Download the APK from [Releases](../../releases) on the phone and open it. Android may warn that it was made for an older version of Android; that is expected (see [Code](#code)).
-2. **Turn on phone control.** Tap **Turn on** and enable Phone Pilot under Accessibility. If Android says the setting is restricted, open Settings > Apps > Phone Pilot, tap the menu at the top right, choose **Allow restricted settings**, and try again.
-3. **Install Claude.** Tap **Install** and keep the app open. It downloads about 200 MB.
-4. **Sign in.** Tap **Sign in with subscription**. A terminal opens: tap **Open sign-in page**, sign in, and if the page shows a code, copy it and tap **Paste code**. The terminal closes by itself. Or choose **Use an API key**.
+2. **Turn on phone control.** Follow step 1 in the app: open Accessibility settings, choose Phone Pilot, turn on **Use Phone Pilot** and tap **Allow**. Step 1 also shows what to do if Android says "Restricted setting".
+3. **Let it run in the background.** Tap **Allow** in step 2. Otherwise Android may close it during a task.
+4. **Install Claude.** Tap **Install** and keep the app open. It downloads about 200 MB.
+5. **Sign in.** Tap **Sign in with subscription**. A terminal opens: tap **Open sign-in page**, sign in, and if the page shows a code, copy it and tap **Paste code**. The terminal closes by itself. Or choose **Use an API key**.
 
 To switch account, use an API key, pick a model or update Claude Code, open **Settings** in the app.
-
-Set the app's battery setting to **Unrestricted**. Otherwise Android may close it.
 
 ### First tests
 
@@ -31,7 +30,8 @@ These rules are enforced by the app, so text on a screen can't switch them off.
 
 - Phone tools work only while a task you gave is running. A **Stop** button stays on screen.
 - It asks before tapping things like send, delete, buy, call or install, and before tapping unnamed buttons. No answer in 60 seconds means no.
-- Known banking, payment, password-manager and settings apps, the Play Store and terminal apps are blocked. Add others under Settings.
+- Known banking, payment, password-manager and settings apps, the Play Store and terminal apps are blocked. Settings > **Blocked apps** lists the ones found on your phone, and you can add more there.
+- Bank and payment pages are blocked in common browsers while the address bar is visible.
 - Password fields, card numbers and one-time codes are removed before screen text is sent.
 - Claude gets the phone tools only: no shell, files or web access.
 - The local server listens on this phone only and needs a secret that changes each time it starts.
@@ -48,7 +48,7 @@ Limits to know about:
 
 | What you see | What to do |
 |---|---|
-| The install stops | Tap **Try again**. It continues where it stopped |
+| The install stops or says the internet dropped | Check Wi-Fi, turn off any VPN or ad blocker, and tap **Try again**. It continues where it stopped |
 | "Claude Code does not run on this phone" | Copy the message into an issue, with your phone model and Android version |
 | "Claude is signed out" | Settings > **Sign in with subscription** |
 | Phone control turns itself off | Set the battery setting to Unrestricted, and lock the app in the recent apps list |
@@ -70,7 +70,7 @@ The app downloads Ubuntu Base from ubuntu.com and Claude Code from npm, checks t
 `app/src/main/jniLibs` holds the output of `tools/build-native.sh`: proot (GPL-2.0) with talloc (LGPL-3.0), and the terminal's helper library. The script names the exact sources.
 
 ```
-./gradlew :core:test :app:assembleDebug
+./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
 ./gradlew -PcoreOnly :core:test    # without the Android SDK
 ```
 
