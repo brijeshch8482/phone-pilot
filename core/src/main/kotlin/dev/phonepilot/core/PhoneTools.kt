@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.contentOrNull
 import java.util.Base64
+import java.util.Locale
 
 class ToolResult(val text: String, val isError: Boolean = false, val imageBase64: String? = null)
 
@@ -22,6 +23,9 @@ class PhoneTools(
     private class Tool(val description: String, val schema: JsonObject, val run: (Args) -> ToolResult)
 
     private var last: Screen? = null
+
+    /** The task and app for which the user allowed taps on a screen without readable buttons. */
+    private var surface: Pair<String?, String>? = null
 
     private val tools: Map<String, Tool> = linkedMapOf(
         "get_screen" to Tool("Read the current screen as a list of numbered elements.", schema()) {
@@ -44,6 +48,25 @@ class PhoneTools(
             "Scroll the screen to reveal content in a direction.",
             schema("direction" to enumProp("up", "down", "left", "right"), required = listOf("direction")),
         ) { scroll(it) },
+        "swipe" to Tool(
+            "Move a finger from one point to another: sliders, game moves, maps, dragging. Set hold to pick up an item first. Use scroll for lists.",
+            schema(
+                "x1" to prop("integer", "Start"), "y1" to prop("integer", "Start"), "x2" to prop("integer", "End"), "y2" to prop("integer", "End"),
+                "duration_ms" to prop("integer", "80 to 5000, 300 by default. Short is a flick, long is a careful drag"),
+                "hold" to prop("boolean", "Press and hold before moving"), required = listOf("x1", "y1", "x2", "y2"),
+            ),
+        ) { swipe(it) },
+        "draw" to Tool(
+            "Draw lines with a finger, for a drawing, handwriting, a signature field or a pattern in a game. Pick the pen and colour in the app first. Send a whole drawing in one call.",
+            schema(
+                "paths" to buildJsonObject {
+                    put("type", JsonPrimitive("array"))
+                    put("items", prop("string", "SVG path data in screen pixels, such as M300 900 C300 700 700 700 700 900 Z"))
+                    put("description", JsonPrimitive("The lines in drawing order. Each M lifts the finger. Every line must be at least $MIN_EXTENT pixels wide or high. Only outlines are drawn; shade with lines."))
+                },
+                required = listOf("paths"),
+            ),
+        ) { draw(it) },
         "open_app" to Tool(
             "Open an installed app by name or package.",
             schema("app" to prop("string", "App name, such as YouTube, or package name"), required = listOf("app")),
@@ -77,10 +100,10 @@ class PhoneTools(
             "Take a picture of the screen. Use only if get_screen lacks what is needed.", schema(),
         ) {
             current()
-            val bytes = phone.screenshot() ?: throw ToolError("Screenshots are switched off or unsupported. Use get_screen.")
+            val picture = phone.screenshot() ?: throw ToolError("Screenshots are switched off. Use get_screen. If the task needs to see a game or a drawing, tell the user to turn on Allow screenshots in the Phone Pilot settings.")
             // The app in front may have changed while the picture was taken.
-            current()
-            ToolResult("Screenshot. It may be scaled down, so take coordinates from get_screen.", imageBase64 = Base64.getEncoder().encodeToString(bytes))
+            val scale = "%.3f".format(Locale.ROOT, current().width / picture.width.toDouble())
+            ToolResult("Screenshot, ${picture.width} pixels wide. Multiply its coordinates by $scale to get screen pixels for tap, swipe and draw.", imageBase64 = Base64.getEncoder().encodeToString(picture.bytes))
         },
     )
 
@@ -203,10 +226,19 @@ class PhoneTools(
         val target = screen.clickableAt(x, y)
         val name = target?.label?.ifBlank { null }?.let { " (${Redactor.redact(it).take(60)})" } ?: ""
         var before: Screen? = null
-        return act(policy.tap(screen, target), "$verb at $x,$y$name", Step.TAP, target?.label?.let { Redactor.redact(it).take(60) }.orEmpty(), before = { before }) {
+        val here = session.state.value.task?.id to screen.packageName
+        val decision = policy.tap(screen, target).let {
+            when {
+                it !is Decision.Ask || target != null || !policy.isSurface(screen) -> it
+                surface == here -> Decision.Allow
+                else -> Decision.Ask("${screen.appName}: tap where needed during this task? Its buttons can't be read.", AskKind.SURFACE)
+            }
+        }
+        return act(decision, "$verb at $x,$y$name", Step.TAP, target?.label?.let { Redactor.redact(it).take(60) }.orEmpty(), before = { before }) {
             // Check the point again: approval can take a while.
             val now = current()
             before = now
+            if (decision is Decision.Ask && decision.kind == AskKind.SURFACE) surface = here
             if (now.packageName != screen.packageName || now.clickableAt(x, y)?.label != target?.label) false
             else phone.tapAt(x, y, long)
         }
@@ -268,6 +300,40 @@ class PhoneTools(
         }
     }
 
+    private fun swipe(args: Args): ToolResult {
+        val stroke = Stroke(listOf(Point(args.int("x1").toFloat(), args.int("y1").toFloat()), Point(args.int("x2").toFloat(), args.int("y2").toFloat())))
+        val duration = (if (args.has("duration_ms")) args.int("duration_ms") else 300).coerceIn(80, 5000).toLong()
+        return move(listOf(stroke), "Swipe from ${args.int("x1")},${args.int("y1")} to ${args.int("x2")},${args.int("y2")}", Step.SWIPE) {
+            phone.drag(stroke, duration, args.bool("hold"))
+        }
+    }
+
+    private fun draw(args: Args): ToolResult {
+        val strokes = try {
+            args.strings("paths").flatMap(SvgPath::parse)
+        } catch (e: IllegalArgumentException) {
+            throw ToolError(e.message ?: "Not SVG path data.")
+        }
+        if (strokes.isEmpty()) throw ToolError("Nothing to draw.")
+        if (strokes.size > MAX_STROKES || strokes.sumOf { it.length.toDouble() } > MAX_LENGTH) throw ToolError("Too much for one call. Send at most $MAX_STROKES lines at a time.")
+        val task = session.state.value.task?.id
+        val result = move(strokes, "Draw ${strokes.size} ${if (strokes.size == 1) "line" else "lines"}", Step.DRAW) {
+            phone.draw(strokes) { task != null && session.isRunning(task) }
+        }
+        return ToolResult("${result.text}\nThe drawing itself is not in this list; take_screenshot shows it.")
+    }
+
+    private fun move(strokes: List<Stroke>, summary: String, step: Step, action: () -> Boolean): ToolResult {
+        val screen = current()
+        val points = strokes.flatMap { it.points }
+        if (points.any { it.x < 0 || it.y < 0 || it.x >= screen.width || it.y >= screen.height }) {
+            throw ToolError("Outside the screen, which is ${screen.width}x${screen.height}.")
+        }
+        // A line this short would be a tap, which has its own rules.
+        if (strokes.any { it.extent < MIN_EXTENT }) throw ToolError("Every line must be at least $MIN_EXTENT pixels long. Use tap for a point.")
+        return act(policy.move(screen, strokes), summary, step) { sameApp(screen); action() }
+    }
+
     private fun allowedApps() = phone.apps().filterNot { policy.isBlocked(it.packageName, it.name) }.sortedBy { it.name.lowercase() }
 
     private fun open(args: Args): ToolResult {
@@ -288,10 +354,15 @@ class PhoneTools(
         fun has(name: String) = prim(name)?.contentOrNull != null
         fun int(name: String) = prim(name)?.intOrNull ?: throw ToolError("Missing or invalid number: $name")
         fun string(name: String) = prim(name)?.contentOrNull ?: throw ToolError("Missing text: $name")
+        fun strings(name: String) = (json[name] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull ?: throw ToolError("Invalid list: $name") }
+            ?: throw ToolError("Missing list: $name")
         fun bool(name: String) = prim(name)?.booleanOrNull ?: false
     }
 
     private companion object {
+        const val MAX_STROKES = 80
+        const val MAX_LENGTH = 60_000.0
+        const val MIN_EXTENT = 40
         const val NO_CHANGE = "no change on the screen yet. It may have had no effect, so do not report it as done unless something shows that it worked."
 
         fun prop(type: String, description: String) = buildJsonObject {

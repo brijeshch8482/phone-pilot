@@ -20,9 +20,11 @@ import dev.phonepilot.core.AppInfo
 import dev.phonepilot.core.Element
 import dev.phonepilot.core.Key
 import dev.phonepilot.core.Phone
+import dev.phonepilot.core.Picture
 import dev.phonepilot.core.Rect
 import dev.phonepilot.core.Screen
 import dev.phonepilot.core.Step
+import dev.phonepilot.core.Stroke
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -176,18 +178,42 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
         )
     }
 
-    private fun gesture(path: Path, durationMs: Long): Boolean {
+    private fun path(stroke: Stroke) = Path().apply {
+        stroke.points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+    }
+
+    override fun drag(stroke: Stroke, durationMs: Long, hold: Boolean): Boolean {
+        val start = stroke.points.first()
+        val end = stroke.points.last()
+        service.point(end.x.toInt(), end.y.toInt(), click = false)
+        val path = path(stroke)
+        if (!hold) return gesture(path, durationMs)
+        val rest = GestureDescription.StrokeDescription(Path().apply { moveTo(start.x, start.y) }, 0, 700, true)
+        // A gesture must reach the app, not the floating button above it.
+        return service.belowBubble { dispatch(rest, 700) && dispatch(rest.continueStroke(path, 0, durationMs, false), durationMs) }
+    }
+
+    override fun draw(strokes: List<Stroke>, goOn: () -> Boolean): Boolean {
+        return service.belowBubble {
+            strokes.all { stroke ->
+                // Slow enough for smooth curves: Android moves the finger about every 16 ms.
+                val duration = (stroke.length / 1.2f).toLong().coerceIn(80, 8000)
+                goOn() && dispatch(GestureDescription.StrokeDescription(path(stroke), 0, duration), duration).also { Thread.sleep(40) }
+            }
+        }
+    }
+
+    private fun gesture(path: Path, durationMs: Long) = service.belowBubble { dispatch(GestureDescription.StrokeDescription(path, 0, durationMs), durationMs) }
+
+    private fun dispatch(stroke: GestureDescription.StrokeDescription, durationMs: Long): Boolean {
         val done = CountDownLatch(1)
         var completed = false
-        val description = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build()
+        val description = GestureDescription.Builder().addStroke(stroke).build()
         val callback = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { completed = true; done.countDown() }
             override fun onCancelled(g: GestureDescription?) = done.countDown()
         }
-        // A gesture must reach the app, not the floating button above it.
-        return service.belowBubble {
-            service.dispatchGesture(description, callback, null) && done.await(durationMs + 3000, TimeUnit.MILLISECONDS) && completed
-        }
+        return service.dispatchGesture(description, callback, null) && done.await(durationMs + 3000, TimeUnit.MILLISECONDS) && completed
     }
 
     override fun setText(screen: Screen, element: Element, text: String): Boolean {
@@ -259,10 +285,10 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
 
     override fun show(step: Step, label: String) = service.show(step, label)
 
-    override fun screenshot(): ByteArray? {
+    override fun screenshot(): Picture? {
         if (!settings.screenshots) return null
         val done = CountDownLatch(1)
-        var bytes: ByteArray? = null
+        var picture: Picture? = null
         service.takeScreenshot(Display.DEFAULT_DISPLAY, { it.run() }, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                 try {
@@ -271,7 +297,7 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
                         if (full != null) {
                             val factor = minOf(1f, 1400f / maxOf(full.width, full.height))
                             val small = full.scale((full.width * factor).toInt(), (full.height * factor).toInt())
-                            bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
+                            picture = Picture(ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray(), small.width)
                         }
                     }
                 } finally {
@@ -282,7 +308,7 @@ class AndroidPhone(private val service: PilotService, private val settings: Sett
             override fun onFailure(errorCode: Int) = done.countDown()
         })
         done.await(5, TimeUnit.SECONDS)
-        return bytes
+        return picture
     }
 
     override fun settle() {

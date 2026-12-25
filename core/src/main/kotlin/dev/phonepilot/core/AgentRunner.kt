@@ -274,6 +274,9 @@ object SystemPrompt {
         - Be quick. Do not write anything between tool calls, and take the shortest route: use search for YouTube, Google and Maps, and type_text with submit to search inside an app.
         - Otherwise start with open_app or get_screen. Every action returns the new screen, so do not call get_screen again after it.
         - Use element refs from the latest screen. Refs change after every action.
+        - You can also swipe, drag and draw. If get_screen can't read something, such as a game, a map or a drawing, use take_screenshot to see it, then tap by position, swipe or draw. Do not refuse a game or a drawing without trying.
+        - For a drawing, open the app or site the user named, or any drawing or notes app. Pick a pen, plan a simple recognisable picture that fills the middle of the canvas, and draw it in one or two calls. Then take one screenshot to check it.
+        - For a written note, open a notes app, start a new note and use type_text.
         - If something is not visible, scroll or use the app's search before giving up.
         - If a tap reports no change, it may have done nothing. Wait once and look again; without a sign that it worked, do not say it is done.
         - Some apps protect a button, and then you can't see it. If the rest of the screen is readable but the button the task needs is still missing after you looked for it, stop. Do not tap where it should be. Say that the app may have protected that button, name it, and ask the user to press it themselves.

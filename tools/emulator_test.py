@@ -167,6 +167,14 @@ result, error = tool("tap", ref=ref(screen, r'"Show details'))
 check(not error and result.startswith("Done:") and "Details shown: 1" in result, "a tap that works is reported as done")
 result, error = tool("tap", ref=ref(result, r'"Does nothing'))
 check(not error and "no change" in result and "Done:" not in result, "a tap without effect is not reported as done")
+x, step = int(top[1]), (int(bottom[2]) - int(top[2])) // 2
+y = int(bottom[2]) + step
+result, error = tool("draw", paths=["M%d %d h300 M%d %d a100 100 0 1 1 0 1" % (x - 150, y - 60, x - 100, y)])
+m = re.search(r"lines: (\d+), drawn: (\d+)", result)
+check(not error and m and m[1] == "2" and 800 < int(m[2]) < 1000, "two lines are drawn: %s" % (m and m[0]))
+result, error = tool("swipe", x1=x - 200, y1=y, x2=x + 200, y2=y, hold=True)
+m = re.search(r"lines: (\d+), drawn: (\d+)", result)
+check(not error and m and m[1] == "3", "a drag after a long press is one line: %s" % (m and m[0]))
 answer = {}
 call = threading.Thread(target=lambda: answer.update(zip(("text", "error"), tool("tap", x=int(top[1]), y=(int(top[2]) + int(bottom[2])) // 2))))
 call.start()

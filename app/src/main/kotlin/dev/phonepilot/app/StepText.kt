@@ -10,6 +10,8 @@ fun stepText(context: Context, step: Step, label: String): String = when (step) 
     Step.OPEN -> context.getString(R.string.do_open, label)
     Step.SEARCH -> context.getString(R.string.do_search, label)
     Step.SCROLL -> context.getString(R.string.do_scroll)
+    Step.SWIPE -> context.getString(R.string.do_swipe)
+    Step.DRAW -> context.getString(R.string.do_draw)
     Step.KEY -> context.getString(
         when (label) {
             "back" -> R.string.do_back

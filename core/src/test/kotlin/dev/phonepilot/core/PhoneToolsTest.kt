@@ -59,6 +59,70 @@ class PhoneToolsTest {
         assertTrue("no change" in call("tap", """{"x":900,"y":50}""").text)
     }
 
+    @Test fun swipesAndDraws() {
+        begin()
+        phone.pkg = "com.example.game"
+        assertFalse(call("swipe", """{"x1":100,"y1":900,"x2":800,"y2":900,"hold":true}""").isError)
+        val r = call("draw", """{"paths":["M300 900 A200 200 0 1 1 300 901 Z","M400 800 L400 850 M600 800 L600 850"]}""")
+        assertFalse(r.text, r.isError)
+        assertTrue(r.text, r.text.startsWith("Done: Draw 3 lines"))
+        assertEquals("draw 3", phone.done.last())
+        assertTrue(prompter.asked.isEmpty())
+        val before = phone.done.size
+        // Outside the screen, a tap in disguise, and nonsense.
+        assertTrue(call("draw", """{"paths":["M300 900 L300 2500"]}""").isError)
+        assertTrue(call("draw", """{"paths":["M300 900 L301 900"]}""").isError)
+        assertTrue(call("draw", """{"paths":["a cat"]}""").isError)
+        assertTrue(call("swipe", """{"x1":100,"y1":900,"x2":100,"y2":901}""").isError)
+        assertEquals(before, phone.done.size)
+    }
+
+    @Test fun slidingToPayAsksFirst() {
+        begin()
+        phone.pkg = "com.example.shop"
+        assertTrue(call("swipe", """{"x1":150,"y1":1750,"x2":880,"y2":1750}""").isError)
+        assertTrue(call("draw", """{"paths":["M150 1750 H880"]}""").isError)
+        assertEquals(2, prompter.approvals.size)
+        assertEquals(AskKind.MOVE to "Slide to pay", prompter.approvals[0].let { it.kind to it.label })
+        assertTrue(phone.done.isEmpty())
+        phone.pkg = "com.phonepe.app"
+        assertTrue(call("swipe", """{"x1":150,"y1":1750,"x2":880,"y2":1750}""").isError)
+        assertTrue(phone.done.isEmpty())
+    }
+
+    @Test fun oneYesCoversTheTapsOfAGame() {
+        begin()
+        phone.pkg = "com.example.game"
+        assertTrue(call("tap", """{"x":500,"y":900}""").isError)
+        prompter.approve = true
+        repeat(3) { assertFalse(call("tap", """{"x":500,"y":900}""").isError) }
+        assertEquals(listOf(AskKind.SURFACE, AskKind.SURFACE), prompter.approvals.map { it.kind })
+        phone.pkg = "com.example.other"
+        call("tap", """{"x":500,"y":900}""")
+        assertEquals(3, prompter.asked.size)
+        session.stop()
+        begin() // The next task asks again.
+        phone.pkg = "com.example.game"
+        call("tap", """{"x":500,"y":900}""")
+        assertEquals(4, prompter.asked.size)
+    }
+
+    @Test fun screenshotsSayHowToScale() {
+        begin()
+        phone.picture = Picture(byteArrayOf(1), 500)
+        assertTrue("by 2.000 " in call("take_screenshot").text)
+    }
+
+    @Test fun readsSvgPaths() {
+        fun ends(d: String) = SvgPath.parse(d).map { s -> s.points.first() to s.points.last() }
+        assertEquals(listOf(Point(10f, 10f) to Point(10f, 10f)), ends("M10,10h50v50H10z"))
+        assertEquals(listOf(Point(0f, 0f) to Point(30f, 0f), Point(5f, 5f) to Point(9f, 9f)), ends("M0 0Q5 10 10 0T20 0t10 0M5 5L9 9"))
+        val circle = SvgPath.parse("M100 200A100 100 0 0 1 300 200A100 100 0 0 1 100 200").single()
+        assertTrue(circle.points.all { Math.abs(Math.hypot(it.x - 200.0, it.y - 200.0) - 100) < 0.5 })
+        assertEquals(628f, circle.length, 3f)
+        assertEquals(100f, circle.points.minOf { it.y }, 1f)
+    }
+
     @Test fun stopDuringApprovalCancelsTheAction() {
         begin()
         call("open_app", """{"app":"WhatsApp"}""")

@@ -18,6 +18,8 @@ fun approvalText(a: Approval, hindi: Boolean): String {
             AskKind.DELETE -> "${a.app}: हटा दूँ? बटन: “$label”"
             AskKind.BUY -> "${a.app}: इसमें पैसे लग सकते हैं। “$label” दबाऊँ?"
             AskKind.TYPE -> "${a.app}: “$label” लिखूँ?"
+            AskKind.SURFACE -> "${a.app}: इसके बटन मैं पढ़ नहीं सकता। इस काम के लिए जहाँ ज़रूरी हो वहाँ दबाऊँ?"
+            AskKind.MOVE -> if (label.isBlank()) "${a.app}: स्क्रीन पर उँगली चलाऊँ?" else "${a.app}: “$label” को स्लाइड करूँ?"
             AskKind.UNNAMED -> "${a.app}: बिना नाम वाला बटन दबाऊँ?"
             AskKind.OTHER -> "${a.app}: “$label” दबाऊँ?"
         }
@@ -32,6 +34,8 @@ fun approvalText(a: Approval, hindi: Boolean): String {
             AskKind.DELETE -> "${a.app}: shall I delete it? Button: “$label”"
             AskKind.BUY -> "${a.app}: this may cost money. Shall I tap “$label”?"
             AskKind.TYPE -> "${a.app}: shall I type “$label”?"
+            AskKind.SURFACE -> "${a.app}: I can't read its buttons. Shall I tap where needed for this task?"
+            AskKind.MOVE -> if (label.isBlank()) "${a.app}: shall I move a finger across the screen?" else "${a.app}: shall I slide “$label”?"
             AskKind.UNNAMED -> "${a.app}: shall I tap a button that has no name?"
             AskKind.OTHER -> "${a.app}: shall I tap “$label”?"
         }

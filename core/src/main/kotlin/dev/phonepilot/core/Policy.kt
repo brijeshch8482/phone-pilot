@@ -61,6 +61,24 @@ class Policy(
         return if (risky || confirmEverything()) Decision.Ask("$where: tap \"${label.ifBlank { id }}\"?", kind(names), label.ifBlank { id }) else Decision.Allow
     }
 
+    /** Whether nothing on the screen can be read, as in most games. Then one yes covers the taps of a task. */
+    fun isSurface(screen: Screen) = !confirmEverything() && screen.elements.none { (it.clickable || it.editable) && it.label.isNotBlank() }
+
+    /** A swipe or a drawn line. Unlike a tap it presses no button, but it can move a "slide to pay". */
+    fun move(screen: Screen, strokes: List<Stroke>): Decision {
+        val base = screen(screen)
+        if (base != Decision.Allow) return base
+        val ends = strokes.flatMap { listOf(it.points.first(), it.points.last()) }
+        val touched = screen.elements.filter { e ->
+            e.label.length <= MAX_BUTTON && e.bounds.area < screen.width.toLong() * screen.height / 4 && ends.any { e.bounds.contains(it.x.toInt(), it.y.toInt()) }
+        }
+        val slider = touched.firstOrNull { isRisky(it.label) || isRisky(it.viewId.substringAfterLast('/').replace('_', ' ')) }
+            ?: screen.elements.firstOrNull { slideTo.containsMatchIn(it.label) }
+        val label = slider?.let { Redactor.redact(it.label).take(80) }.orEmpty()
+        return if (slider != null || confirmEverything()) Decision.Ask("${screen.appName}: slide or draw${if (label.isBlank()) "" else " at \"$label\""}?", AskKind.MOVE, label)
+        else Decision.Allow
+    }
+
     fun type(screen: Screen, target: Element?, text: String): Decision {
         val base = screen(screen)
         if (base != Decision.Allow) return base
@@ -163,6 +181,12 @@ class Policy(
                 "भेज|हटा|मिटा|डिलीट|डिलिट|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर|कॉल|अनुमति|सेंड|पोस्ट|शेयर|इंस्टॉल|सबमिट|लॉग",
             RegexOption.IGNORE_CASE,
         )
+        /** Sliders that do something at the end, wherever the finger starts. */
+        private val slideTo = Regex(
+            "\\b(slide|swipe|drag)\\b.*\\bto (pay|confirm|buy|order|book|call|answer|accept|decline|send|delete|unlock|power|turn off|transfer|donate)|(स्लाइड|स्वाइप|खिसका)",
+            RegexOption.IGNORE_CASE,
+        )
+
         /** The first match counts. */
         private val kinds = mapOf(
             AskKind.BUY to Regex("\\b(pay|payment|buy|purchase|order|checkout|subscribe|donate|transfer|recharge|book)\\b|खरीद|ख़रीद|पेमेंट|भुगतान|ऑर्डर", RegexOption.IGNORE_CASE),

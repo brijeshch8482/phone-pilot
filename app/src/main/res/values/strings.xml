@@ -125,4 +125,6 @@
     <string name="input_next">Add another task</string>
     <string name="set_interrupt">Stop talking when I speak</string>
     <string name="set_interrupt_info">It listens while it speaks. Turn this off if it interrupts itself.</string>
+    <string name="do_swipe">Swiping</string>
+    <string name="do_draw">Drawing</string>
 </resources>

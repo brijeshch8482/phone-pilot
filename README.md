@@ -4,7 +4,7 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.6.2, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+> **Status:** version 0.6.3, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
 >
 > Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
@@ -32,6 +32,7 @@ It runs entirely on the phone, without a computer. The reasoning is done by Clau
 - **Interruptible speech.** The app stops talking when you start.
 - **Speech filtering.** The app works out whether speech is meant for it and ignores other conversation.
 - **Spoken approval.** Before it sends, buys, deletes or calls, it asks aloud and accepts a spoken yes or no.
+- **Swiping and drawing.** It can slide, drag and draw, for games, maps, drawings and notes.
 - **On-screen pointer** that shows where it is tapping and what it is doing.
 - **Claude or ChatGPT**, with a choice of models. Both can be signed in, and you can switch between them in Settings.
 - **Blocked apps.** Known banking, payment, password-manager and settings apps can't be opened or read.
@@ -105,7 +106,7 @@ The list is also shown in the app, where tasks can be added by typing and remove
 | Claude or ChatGPT | Choose the service, switch accounts, sign out or, for Claude, use an API key |
 | Model | **Fast** is the default and suits phone tasks. Larger models are slower and use more of your plan |
 | Ask before every tap and text | Adds a confirmation to every tap and text entry in typed tasks |
-| Allow screenshots | Helps with apps whose screens can't be read as text |
+| Allow screenshots | Needed for games and drawings, and for apps whose screens can't be read as text |
 | Only when I say "Pilot" | Accepts only spoken commands that start with the name |
 | Stop talking when I speak | Turn it off if the app interrupts itself |
 | Listen while music plays | Turn it off if listening interrupts your music |
@@ -117,6 +118,7 @@ The list is also shown in the app, where tasks can be added by typing and remove
 The app itself enforces these rules, so neither the model nor text on a screen can switch them off.
 
 - **Active tasks only.** The phone can be controlled only while a task you gave is running, and you can stop it at any time.
+- **Swipes and drawings** can't be used as a hidden tap, and a slider such as "slide to pay" needs your approval. In a game whose buttons can't be read, it asks once per task before it taps.
 - **Approval for risky actions.** Sending, deleting, buying, calling, installing and similar actions need your approval, as do buttons without a name. The app writes the question from what is on the screen; the model does not.
 - **Blocked apps and pages.** Known banking, payment, password-manager, settings and terminal apps and the Play Store are blocked. Bank and payment pages are blocked in common browsers while the address bar is visible.
 - **Redaction.** Password fields, card numbers and one-time codes are removed before screen text is sent.
@@ -132,6 +134,8 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 ## Known limitations
 
 - Risky buttons and private data are recognized by words and patterns, so some can be missed. Watch the app while it works, and block any banking app it does not recognize.
+- Every move takes a few seconds, so puzzles and other turn-based games are possible but fast games are not.
+- Drawings are simple line drawings.
 - From Android 14, an app can protect a button so that only accessibility tools can use it. Phone Pilot is not one and does not claim to be, so it can't see such a button. It stops and asks you to press it yourself. Android does not say when a button is protected, so this is a guess.
 - Anyone nearby can give a command, or answer a question, while the app is listening.
 - Continuous listening uses more battery, and speech that turns out not to be a command still counts against your plan.
@@ -193,7 +197,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.2`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.3`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ## License
 

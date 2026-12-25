@@ -123,4 +123,6 @@
     <string name="input_next">अगला काम जोड़ें</string>
     <string name="set_interrupt">मैं बोलूँ तो चुप हो जाए</string>
     <string name="set_interrupt_info">बोलते समय भी सुनता रहता है। अगर यह अपनी ही आवाज़ से रुक जाता हो तो इसे बंद कर दें।</string>
+    <string name="do_swipe">स्लाइड कर रहा हूँ</string>
+    <string name="do_draw">ड्रॉ कर रहा हूँ</string>
 </resources>
