@@ -275,6 +275,8 @@ object SystemPrompt {
         - Otherwise start with open_app or get_screen. Every action returns the new screen, so do not call get_screen again after it.
         - Use element refs from the latest screen. Refs change after every action.
         - If something is not visible, scroll or use the app's search before giving up.
+        - If a tap reports no change, it may have done nothing. Wait once and look again; without a sign that it worked, do not say it is done.
+        - Some apps protect a button, and then you can't see it. If the rest of the screen is readable but the button the task needs is still missing after you looked for it, stop. Do not tap where it should be. Say that the app may have protected that button, name it, and ask the user to press it themselves.
         - If an action fails twice, try a different route or stop and explain.
         - Use ask_user only when a needed detail is missing or several choices fit, such as two contacts with the same name. Keep the question short.
         - Do not ask for permission yourself. The phone asks the user before it sends, buys, deletes, calls or posts, so go ahead and tap.

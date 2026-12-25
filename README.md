@@ -4,7 +4,7 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.6.1, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+> **Status:** version 0.6.2, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
 >
 > Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
@@ -94,7 +94,7 @@ The list is also shown in the app, where tasks can be added by typing and remove
 
 **Interrupting.** Start talking and the app goes quiet and listens. It recognizes its own voice by the words it is saying.
 
-**Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards.
+**Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards. Speech is recognized by the phone's own speech service, which ends its turn at every short pause and then starts again. The app joins those parts into one sentence.
 
 **Music and video.** While sound is playing, start with the app's name, for example "Pilot, stop the music". This keeps song lyrics from being treated as commands.
 
@@ -132,6 +132,7 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 ## Known limitations
 
 - Risky buttons and private data are recognized by words and patterns, so some can be missed. Watch the app while it works, and block any banking app it does not recognize.
+- From Android 14, an app can protect a button so that only accessibility tools can use it. Phone Pilot is not one and does not claim to be, so it can't see such a button. It stops and asks you to press it yourself. Android does not say when a button is protected, so this is a guess.
 - Anyone nearby can give a command, or answer a question, while the app is listening.
 - Continuous listening uses more battery, and speech that turns out not to be a command still counts against your plan.
 - Automated tests cover setup, phone control, approvals and voice mode with simulated speech. A complete task with a ChatGPT account and recognition of real speech have not been confirmed on a physical phone.
@@ -192,7 +193,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.1`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.2`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ## License
 

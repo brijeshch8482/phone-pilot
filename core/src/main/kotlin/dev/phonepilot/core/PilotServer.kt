@@ -143,7 +143,7 @@ class PilotServer(
                 put("capabilities", buildJsonObject { put("tools", JsonObject(emptyMap())) })
                 put("serverInfo", buildJsonObject {
                     put("name", JsonPrimitive("phone-pilot"))
-                    put("version", JsonPrimitive("0.6.1"))
+                    put("version", JsonPrimitive("0.6.2"))
                 })
             }
             "ping" -> JsonObject(emptyMap())

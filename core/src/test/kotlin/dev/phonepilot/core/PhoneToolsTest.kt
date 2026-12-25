@@ -44,6 +44,21 @@ class PhoneToolsTest {
         assertTrue("tap Send" in phone.done)
     }
 
+    @Test fun aTapWithoutEffectIsNotReportedAsDone() {
+        begin()
+        call("open_app", """{"app":"youtube"}""")
+        val idle = call("tap", """{"ref":2}""")
+        assertFalse(idle.isError)
+        assertTrue(idle.text, idle.text.startsWith("Tap \"Settings menu\": no change"))
+        assertTrue(idle.text, "[2] Button" in idle.text)
+        assertFalse("Done" in idle.text)
+        phone.onTap = { phone.pkg = "launcher" }
+        assertTrue(call("tap", """{"ref":2}""").text.startsWith("Done: Tap"))
+        phone.pkg = "com.google.android.youtube"
+        phone.onTap = {}
+        assertTrue("no change" in call("tap", """{"x":900,"y":50}""").text)
+    }
+
     @Test fun stopDuringApprovalCancelsTheAction() {
         begin()
         call("open_app", """{"app":"WhatsApp"}""")

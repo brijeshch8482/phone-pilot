@@ -70,7 +70,9 @@ class VoiceModeTest {
     private val ears get() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
     private fun words(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
     private fun partly(text: String) { ears.triggerOnPartialResults(words(text)); settle(0) }
-    private fun hear(text: String) { ears.triggerOnResults(words(text)); settle(0) }
+    /** One turn of the recognizer, which may be only a part of a sentence. */
+    private fun turn(text: String) { ears.triggerOnResults(words(text)); settle(200) }
+    private fun hear(text: String) { ears.triggerOnResults(words(text)); settle(1100) }
 
     @Test fun commandsRunOneAfterAnother() {
         assertEquals(VoiceState.LISTENING, mode.state)
@@ -87,6 +89,44 @@ class VoiceModeTest {
         hear("अरिजीत के गाने सर्च करो")
         assertEquals("अरिजीत के गाने सर्च करो", session.state.value.task?.prompt)
         assertEquals(2, session.state.value.task!!.earlier.size)
+    }
+
+    @Test fun aPauseDoesNotSplitASentence() {
+        turn("राहुल को मैसेज करो कि")
+        assertEquals(null, session.state.value.task)
+        assertEquals("राहुल को मैसेज करो कि", caption)
+        settle(500)
+        partly("मैं आज")
+        assertEquals("राहुल को मैसेज करो कि मैं आज", caption)
+        settle(3000) // A long sentence.
+        assertEquals(null, session.state.value.task)
+        hear("मैं आज लेट आऊँगा")
+        assertEquals("राहुल को मैसेज करो कि मैं आज लेट आऊँगा", session.state.value.task?.prompt)
+        assertEquals(0, session.state.value.queue.size)
+    }
+
+    @Test fun wordsAreKeptWhenTheRecognizerGivesUp() {
+        partly("YouTube पे अरिजीत के")
+        ears.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        settle(500)
+        hear("गाने लगाओ")
+        assertEquals("YouTube पे अरिजीत के गाने लगाओ", session.state.value.task?.prompt)
+    }
+
+    @Test fun startsAgainWhenTheRecognizerGetsStuck() {
+        val stuck = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        partly("घड़ी खोलो")
+        settle(30_000)
+        assertTrue(stuck !== ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertEquals("घड़ी खोलो", session.state.value.task?.prompt)
+        assertEquals(VoiceState.WORKING, mode.state)
+    }
+
+    @Test fun stopActsAtOnce() {
+        begin("YouTube खोलो")
+        ears.triggerOnResults(words("रुको"))
+        settle(0)
+        assertFalse(session.isRunning())
     }
 
     @Test fun silenceNeverEndsListening() {

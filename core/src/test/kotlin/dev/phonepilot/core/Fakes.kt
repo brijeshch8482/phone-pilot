@@ -5,6 +5,7 @@ class FakePhone : Phone {
     var pkg = "launcher"
     var typed = ""
     val done = mutableListOf<String>()
+    var onTap: () -> Unit = {}
 
     override fun screen(): Screen {
         val e = when (pkg) {
@@ -25,8 +26,8 @@ class FakePhone : Phone {
         return Screen(pkg, pkg.substringAfterLast('.'), 1000, 2000, e)
     }
     private fun did(s: String): Boolean { done += s; return true }
-    override fun tap(screen: Screen, element: Element, long: Boolean) = did("tap ${element.label}")
-    override fun tapAt(x: Int, y: Int, long: Boolean) = did("tapAt $x,$y")
+    override fun tap(screen: Screen, element: Element, long: Boolean) = did("tap ${element.label}").also { onTap() }
+    override fun tapAt(x: Int, y: Int, long: Boolean) = did("tapAt $x,$y").also { onTap() }
     override fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = did("swipe")
     override fun setText(screen: Screen, element: Element, text: String): Boolean { typed = text; return did("type $text") }
     override fun press(key: Key): Boolean { if (key == Key.HOME) pkg = "launcher"; return did(key.name) }

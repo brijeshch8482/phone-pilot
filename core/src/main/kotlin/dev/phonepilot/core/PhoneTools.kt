@@ -124,8 +124,13 @@ class PhoneTools(
         return ToolResult((if (prefix.isEmpty()) "" else "$prefix\n") + ScreenFormatter.format(screen))
     }
 
-    /** Runs an approved action, then reports the resulting screen. */
-    private fun act(decision: Decision, summary: String, step: Step, label: String = "", report: Boolean = true, action: () -> Boolean): ToolResult {
+    /**
+     * Runs an approved action, then reports the resulting screen. If [before] gives the screen just before the action
+     * and it still looks the same afterwards, the report says so.
+     */
+    private fun act(
+        decision: Decision, summary: String, step: Step, label: String = "", report: Boolean = true, before: () -> Screen? = { null }, action: () -> Boolean,
+    ): ToolResult {
         val task = session.state.value.task?.id
         when (decision) {
             is Decision.Deny -> throw ToolError(decision.reason)
@@ -143,7 +148,9 @@ class PhoneTools(
         phone.settle()
         if (!report) return ToolResult("Done: $summary")
         return try {
-            observe("Done: $summary")
+            val result = observe("")
+            val old = before()?.let(ScreenFormatter::format)
+            ToolResult((if (old == result.text) "$summary: $NO_CHANGE" else "Done: $summary") + "\n" + result.text)
         } catch (e: ToolError) {
             ToolResult("Done: $summary\n${e.message}")
         }
@@ -166,8 +173,11 @@ class PhoneTools(
         return screen to (screen.find(ref) ?: throw ToolError("No element [$ref] on the latest screen."))
     }
 
-    private fun sameApp(seen: Screen) {
-        if (current().packageName != seen.packageName) throw ToolError("A different app is now open. Call get_screen.")
+    /** The screen now, if it is still from the same app. */
+    private fun sameApp(seen: Screen): Screen {
+        val now = current()
+        if (now.packageName != seen.packageName) throw ToolError("A different app is now open. Call get_screen.")
+        return now
     }
 
     private fun tap(args: Args): ToolResult {
@@ -180,7 +190,11 @@ class PhoneTools(
             // A label row is often not clickable itself; judge the element that receives the tap too.
             val receiver = if (e.clickable) e else screen.clickableAt(e.bounds.centerX, e.bounds.centerY) ?: e
             val decision = strictest(policy.tap(screen, e.takeIf { it.label.isNotBlank() } ?: receiver), policy.tap(screen, receiver))
-            return act(decision, "$verb \"$name\"", Step.TAP, name) { sameApp(screen); phone.tap(screen, e, long) }
+            var before: Screen? = null
+            return act(decision, "$verb \"$name\"", Step.TAP, name, before = { before }) {
+                before = sameApp(screen)
+                phone.tap(screen, e, long)
+            }
         }
         val x = args.int("x")
         val y = args.int("y")
@@ -188,9 +202,11 @@ class PhoneTools(
         if (x !in 0 until screen.width || y !in 0 until screen.height) throw ToolError("Point is outside the screen.")
         val target = screen.clickableAt(x, y)
         val name = target?.label?.ifBlank { null }?.let { " (${Redactor.redact(it).take(60)})" } ?: ""
-        return act(policy.tap(screen, target), "$verb at $x,$y$name", Step.TAP, target?.label?.let { Redactor.redact(it).take(60) }.orEmpty()) {
+        var before: Screen? = null
+        return act(policy.tap(screen, target), "$verb at $x,$y$name", Step.TAP, target?.label?.let { Redactor.redact(it).take(60) }.orEmpty(), before = { before }) {
             // Check the point again: approval can take a while.
             val now = current()
+            before = now
             if (now.packageName != screen.packageName || now.clickableAt(x, y)?.label != target?.label) false
             else phone.tapAt(x, y, long)
         }
@@ -276,6 +292,8 @@ class PhoneTools(
     }
 
     private companion object {
+        const val NO_CHANGE = "no change on the screen yet. It may have had no effect, so do not report it as done unless something shows that it worked."
+
         fun prop(type: String, description: String) = buildJsonObject {
             put("type", JsonPrimitive(type))
             put("description", JsonPrimitive(description))
