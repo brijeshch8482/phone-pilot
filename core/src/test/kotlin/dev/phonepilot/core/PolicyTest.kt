@@ -135,10 +135,12 @@ class PolicyTest {
         listOf(
             "YouTube खोलो", "YouTube kholo", "youtube open karo", "व्हाट्सएप पे राहुल को लिख दो कि मैं लेट आऊँगा", "घड़ी में कौन से अलार्म लगे हैं", "अरिजीत सिंह",
             "Rahul ko message bhej do", "aaj mausam kaisa hai", "ओपन करो यूट्यूब", "गाना बजाओ", "WhatsApp पर “I am late” भेजो", "अलार्म सुबह छह बजे", "search karo Arijit",
+            "भाई ओपन यूट्यूब करो", "और फिर अलार्म सेट कर दो", "भाई ये क्या है", "अभी कौन सा गाना है", "mera next alarm kab hai", "इन गानों में से पहला",
         ).forEach { assertTrue(it, Language.isHindi(it)) }
         listOf(
             "Open YouTube", "ओपन यूट्यूब", "What alarms are set?", "play Kya Hua Tera Wada", "Send Rahul a message that I'll be late", "व्हाट इज द टाइम", "प्ले अरिजीत सिंह सॉन्ग्स",
             "Tell Rahul “मैं लेट आऊँगा”", "songs by Arijit", "do it", "YouTube", "turn on the torch",
+            "एंड देन ओपन द क्लॉक", "नाउ सेट एन अलार्म फॉर सिक्स", "ब्रो आई वांट टू ओपन यूट्यूब", "आफ्टर दैट सेंड राहुल अ मैसेज", "Bro, now open YouTube", "and then set an alarm for the morning",
         ).forEach { assertFalse(it, Language.isHindi(it)) }
     }
 }

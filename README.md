@@ -94,7 +94,7 @@ The list is also shown in the app, where tasks can be added by typing and remove
 
 **Interrupting.** Start talking and the app goes quiet and listens. It recognizes its own voice by the words it is saying.
 
-**Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards. Speech is recognized by the phone's own speech service, which ends its turn at every short pause and then starts again. The app joins those parts into one sentence.
+**Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards. Speech is recognized by the phone's own speech service. From Android 13 the app asks it for one long session, and from Android 14 it also asks it to tell Hindi from English. Not every speech service supports this; without it the service ends its turn at every short pause and starts again, and the app joins those parts into one sentence.
 
 **Music and video.** While sound is playing, start with the app's name, for example "Pilot, stop the music". This keeps song lyrics from being treated as commands.
 

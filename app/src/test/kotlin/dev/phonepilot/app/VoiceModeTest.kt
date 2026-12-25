@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import android.media.AudioManager
 import android.os.Bundle
 import android.speech.RecognitionService
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.WindowManager
@@ -120,6 +122,61 @@ class VoiceModeTest {
         assertTrue(stuck !== ShadowSpeechRecognizer.getLatestSpeechRecognizer())
         assertEquals("घड़ी खोलो", session.state.value.task?.prompt)
         assertEquals(VoiceState.WORKING, mode.state)
+    }
+
+    /** A recognizer with one long session, as on newer phones. */
+    private fun segment(text: String) {
+        // Robolectric has no trigger for this, so take the listener from its state.
+        val state = ShadowSpeechRecognizer::class.java.getDeclaredField("state").apply { isAccessible = true }.get(ears)
+        val field = state.javaClass.declaredFields.first { it.type == RecognitionListener::class.java }.apply { isAccessible = true }
+        (field.get(state) as RecognitionListener).onSegmentResults(words(text))
+        settle(1100)
+    }
+
+    @Test fun oneLongSessionHearsEverything() {
+        val engine = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        val request = ears.lastRecognizerIntent
+        begin("घड़ी खोलो", ::segment)
+        partly("फिर YouTube")
+        segment("फिर YouTube खोलो")
+        settle(60_000 / 4)
+        segment("और राहुल को मैसेज करो")
+        assertEquals(listOf("फिर YouTube खोलो", "और राहुल को मैसेज करो"), delegated)
+        assertTrue(engine === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertTrue(request === ears.lastRecognizerIntent) // Never restarted.
+        shadowOf(audio).setIsMusicActive(true) // A song started meanwhile.
+        partly("तेरे बिना")
+        segment("तेरे बिना जिया जाए ना")
+        assertEquals(2, delegated.size)
+    }
+
+    @Test fun aLongSessionPausesForACall() {
+        audio.mode = AudioManager.MODE_IN_CALL
+        settle(6000)
+        assertEquals(VoiceState.PAUSED, mode.state)
+        audio.mode = AudioManager.MODE_NORMAL
+        settle(2000)
+        assertEquals(VoiceState.LISTENING, mode.state)
+    }
+
+    @Test fun copesWithARecognizerWithoutLongSessions() {
+        val long = RecognizerIntent.EXTRA_SEGMENTED_SESSION
+        assertTrue(ears.lastRecognizerIntent.hasExtra(long))
+        partly("YouTube खोलो") // It would now wait for a minute of silence.
+        settle(6000)
+        assertEquals("YouTube खोलो", session.state.value.task?.prompt)
+        assertFalse(ears.lastRecognizerIntent.hasExtra(long))
+    }
+
+    @Test fun copesWithARecognizerWithOneLanguage() {
+        val switch = RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH
+        assertTrue(ears.lastRecognizerIntent.hasExtra(switch))
+        ears.triggerOnError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        settle(1500)
+        assertEquals(VoiceState.LISTENING, mode.state)
+        assertFalse(ears.lastRecognizerIntent.hasExtra(switch))
+        hear("YouTube खोलो")
+        assertEquals("YouTube खोलो", session.state.value.task?.prompt)
     }
 
     @Test fun stopActsAtOnce() {
@@ -280,7 +337,7 @@ class VoiceModeTest {
         assertTrue(session.state.value.task!!.addressed)
     }
 
-    private fun begin(command: String) {
+    private fun begin(command: String, hear: (String) -> Unit = ::hear) {
         hear(command)
         session.take(0)
         mode.taskStarted()

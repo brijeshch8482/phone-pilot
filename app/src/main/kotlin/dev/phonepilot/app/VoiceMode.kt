@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -73,6 +74,10 @@ class VoiceMode(
      */
     private var unfinished: Heard? = null
     private var joining = 0
+    /** Whether to ask for one long session instead of a turn for each sentence. Switched off if the recognizer can't. */
+    private var segments = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    /** Whether to ask the recognizer to tell Hindi from English. Switched off if it can't. */
+    private var bilingual = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     /** When the recognizer last gave a sign of life. */
     private var alive = 0L
     /** Why the microphone is off: [paused] by the user, or [held] until listening is possible again. */
@@ -304,8 +309,42 @@ class VoiceMode(
                 if (text.isEmpty() || (speaking != null && !interrupts(text))) return
                 partial = text
                 partialAt = SystemClock.elapsedRealtime()
+                if (segments) {
+                    if (speaking == null && question == null && audio.isMusicActive) overMusic = true
+                    expectSegment(mine, partialAt)
+                }
                 joining++ // The user goes on, so wait for the end of this turn.
                 if (speaking != null) hush()
+                refresh()
+            }
+
+            /** A sentence is complete, and the session goes on. */
+            override fun onSegmentResults(results: Bundle) {
+                if (mine != ear) return
+                alive = SystemClock.elapsedRealtime()
+                val text = words(results)
+                partial = ""
+                if (text.isNotEmpty() && (speaking == null || interrupts(text))) {
+                    quickFailures = 0
+                    val over = said.toList()
+                    if (speaking != null) hush()
+                    collect(text, over)
+                } else if (unfinished != null) finishIn(JOIN_MS)
+                if (mine == ear) {
+                    said.clear()
+                    speaking?.let { said += it.text }
+                    overMusic = false
+                }
+                refresh()
+            }
+
+            override fun onEndOfSegmentedSession() {
+                if (mine != ear) return
+                hearing = false
+                val rest = partial
+                partial = ""
+                if (rest.isNotEmpty()) collect(rest, said.toList())
+                if (!closed && !hearing) later(100) { open() }
                 refresh()
             }
 
@@ -337,6 +376,8 @@ class VoiceMode(
                 if (rest.isNotEmpty()) collect(rest, said.toList())
                 if (closed || hearing) return
                 quickFailures = if (SystemClock.elapsedRealtime() - begun < 1000) quickFailures + 1 else 0
+                val refused = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                if ((refused || quickFailures >= 2) && simplify()) quickFailures = 0
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> pause(R.string.voice_no_mic)
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> hold(R.string.voice_offline, 4000)
@@ -366,22 +407,60 @@ class VoiceMode(
         })
         alive = begun
         watch(mine)
-        engine.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language())
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                // Not every recognizer follows these.
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName),
-        )
+        engine.startListening(request())
+    }
+
+    private fun request(): Intent {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language())
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            // Not every recognizer follows the rest.
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (segments) 60_000 else 1500)
+        if (segments && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+        }
+        if (bilingual && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val languages = arrayListOf("hi-IN", "en-IN")
+            intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                .putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, languages)
+                .putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_HIGH_PRECISION)
+                .putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, languages)
+        }
+        return intent
+    }
+
+    /** Asks for less from now on, as the recognizer refuses. Returns false if there is nothing left to leave out. */
+    private fun simplify(): Boolean {
+        if (bilingual) bilingual = false else if (segments) segments = false else return false
+        return true
+    }
+
+    /**
+     * A recognizer that knows long sessions gives a result soon after the user stops. One that doesn't would wait for
+     * a minute of silence, so its words are taken as they are, and later turns are asked for one by one.
+     */
+    private fun expectSegment(turn: Int, since: Long) {
+        main.postDelayed({
+            if (turn != ear || !hearing || closed || partial.isEmpty() || partialAt != since) return@postDelayed
+            segments = false
+            val rest = partial
+            val over = said.toList()
+            deafen()
+            collect(rest, over)
+            if (!hearing) later(100) { open() }
+        }, SEGMENT_MS)
     }
 
     /** Starts again if the recognizer goes silent without ending its turn, which it sometimes does after a long time. */
     private fun watch(turn: Int) {
         main.postDelayed({
             if (turn != ear || !hearing || closed) return@postDelayed
+            // A long session must not go on in a call or with the screen off, nor hear a song it should wait for.
+            if (!power.isInteractive || audio.mode != AudioManager.MODE_NORMAL) return@postDelayed hold(R.string.voice_wait, 1000)
+            if (segments && speaking == null && question == null && !duringMusic() && audio.isMusicActive) return@postDelayed hold(R.string.voice_music, 1000)
             if (SystemClock.elapsedRealtime() - alive < DEAD_MS) return@postDelayed watch(turn)
             val rest = partial
             recognizer?.destroy()
@@ -473,6 +552,8 @@ class VoiceMode(
         const val POLITE_MS = 2500L
         /** How long the user may pause within a sentence, on top of the recognizer's own limit. */
         const val JOIN_MS = 1000L
+        /** How long a recognizer with long sessions may take to finish a sentence. */
+        const val SEGMENT_MS = 4000L
         /** Without any sign of life for this long, the recognizer is stuck. */
         const val DEAD_MS = 20_000L
     }

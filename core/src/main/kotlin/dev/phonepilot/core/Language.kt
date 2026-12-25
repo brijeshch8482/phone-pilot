@@ -39,6 +39,15 @@ object Language {
         """,
     )
 
+    /** Common English words. "to" and "me" are left out, as they are Hindi words too. */
+    private val englishWords = words(
+        """
+        the and that this it you of for with from then now next after also want need have has some an at in on let please is are was open play set stop send tell search show
+        द एंड ऐंड दैट दिस इट यू ऑफ फॉर फ़ॉर विद फ्रॉम देन नाउ नेक्स्ट आफ्टर ऑल्सो आल्सो वांट वॉन्ट नीड हैव हैज़ हैज सम एन ऐन एट इन ऑन टू माय माई मी लेट्स इज आर वाज
+        ओपन प्ले सेट स्टॉप सेंड टेल सर्च शो कॉल टर्न आई आइ प्लीज
+        """,
+    )
+
     private val hindiEnding = Regex("[\\u0900-\\u097F]+(?:ाओ|ाइए|िए|िये|ूं|ेगा|ेगी|ेंगे|ोगे)")
     private val hindiLetter = Regex("[\\u0904-\\u0939\\u0958-\\u0961]")
 
@@ -50,7 +59,10 @@ object Language {
         val said = own.lowercase().replace('ँ', 'ं').replace('’', '\'').split(Regex("[^\\p{L}\\p{M}\\p{N}']+")).filter { it.isNotEmpty() }
         return when {
             said.firstOrNull() in englishStarts && said.none { it in hindiVerbs && it !in englishStarts } -> false
-            said.any { it in hindiVerbs || it in hindiWords || hindiEnding.matches(it) } -> true
+            said.any { it in hindiVerbs || hindiEnding.matches(it) } -> true
+            // The Hindi speech service can put a Hindi word into an English sentence, and the other way round.
+            said.any { it in englishWords } && said.count { it in englishWords } > said.count { it in hindiWords } -> false
+            said.any { it in hindiWords } -> true
             else -> hasHindiLetters(own)
         }
     }
