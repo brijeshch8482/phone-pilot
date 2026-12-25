@@ -145,9 +145,9 @@ class VoiceModeTest {
         assertTrue(engine === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
         assertTrue(request === ears.lastRecognizerIntent) // Never restarted.
         shadowOf(audio).setIsMusicActive(true) // A song started meanwhile.
-        partly("तेरे बिना")
-        segment("तेरे बिना जिया जाए ना")
-        assertEquals(2, delegated.size)
+        partly("आवाज़ कम")
+        segment("आवाज़ कम करो")
+        assertEquals(3, delegated.size)
     }
 
     @Test fun aLongSessionPausesForACall() {
@@ -222,13 +222,49 @@ class VoiceModeTest {
         assertEquals(VoiceState.LISTENING, mode.state)
     }
 
-    @Test fun overMusicOnlyItsNameCounts() {
+    /** From a user's recording: every command appeared on the button, then nothing happened. */
+    @Test fun silentMusicDoesNotSwallowCommands() {
+        shadowOf(audio).setIsMusicActive(true) // Android says so for a silent web page, too.
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        settle()
+        partly("मेरे ब्रेव ब्राउज़र में जो खुला है व्हाइट बोर्ड उस पर एक ड्राइंग")
+        hear("मेरे ब्रेव ब्राउज़र में जो खुला है व्हाइट बोर्ड उस पर एक ड्राइंग बनाओ")
+        assertEquals("मेरे ब्रेव ब्राउज़र में जो खुला है व्हाइट बोर्ड उस पर एक ड्राइंग बनाओ", session.state.value.task?.prompt)
+        assertEquals(VoiceState.WORKING, mode.state)
+    }
+
+    @Test fun silentMusicDoesNotSwallowCommandsInALongSession() {
+        shadowOf(audio).setIsMusicActive(true)
+        partly("ड्राइंग")
+        segment("ड्राइंग बनाओ")
+        assertEquals("ड्राइंग बनाओ", session.state.value.task?.prompt)
+    }
+
+    @Test fun afterSomeLyricsItsNameIsNeededForAWhile() {
         shadowOf(audio).setIsMusicActive(true)
         ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
         settle()
-        assertEquals(VoiceState.LISTENING, mode.state)
+        repeat(3) {
+            hear("तेरे बिना जिया जाए ना $it")
+            session.event(session.take(0)!!.id, "ignored", "")
+            mode.taskEnded(TaskState.IGNORED, "")
+            assertEquals(context.getString(R.string.voice_ignored), caption)
+            settle()
+        }
+        val last = session.state.value.task!!.id
         hear("तेरे बिना जिया जाए ना")
-        assertEquals(null, session.state.value.task)
+        assertEquals(last, session.state.value.task!!.id)
+        assertEquals(context.getString(R.string.voice_say_name), caption)
+        settle()
+        assertEquals(context.getString(R.string.voice_listening), caption)
+        settle(120_000)
+        hear("घड़ी खोलो")
+        assertEquals("घड़ी खोलो", session.state.value.task?.prompt)
+    }
+
+    @Test fun itsNameCountsOverMusic() {
+        shadowOf(audio).setIsMusicActive(true)
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
         settle()
         hear("पायलट गाना बंद करो")
         assertEquals("गाना बंद करो", session.state.value.task?.prompt)
@@ -329,6 +365,7 @@ class VoiceModeTest {
     @Test fun canListenOnlyToItsName() {
         nameOnly = true
         hear("YouTube खोलो")
+        assertEquals(context.getString(R.string.voice_say_name), caption)
         settle(1000)
         assertEquals(null, session.state.value.task)
         assertEquals(VoiceState.LISTENING, mode.state)
@@ -504,6 +541,39 @@ class VoiceModeTest {
         assertTrue(ended)
         assertEquals(null, session.state.value.task)
         assertTrue(session.state.value.log.none { it.kind == EntryKind.COMMAND })
+    }
+
+    @Test fun beepsAreMutedOnlyForAMoment() {
+        fun muted() = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+        settle()
+        assertFalse(muted())
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        assertTrue(muted()) // The sound of the end, then that of the new start.
+        settle(1000)
+        assertTrue(muted())
+        settle(3000)
+        assertFalse(muted())
+        slow = true
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        mode.say("हो गया")
+        assertFalse(muted()) // Its own voice must be heard.
+        finish()
+        settle()
+        ears.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        mode.close()
+        assertFalse(muted())
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) // By the user.
+        Beeps(context, android.os.Handler(android.os.Looper.getMainLooper())).mute(100)
+        settle()
+        assertTrue(muted())
+    }
+
+    @Test fun soundComesBackAfterACrash() {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Beeps(context, main).mute(60_000)
+        assertTrue(audio.isStreamMute(AudioManager.STREAM_MUSIC))
+        Beeps(context, main)
+        assertFalse(audio.isStreamMute(AudioManager.STREAM_MUSIC))
     }
 
     @Test fun lateResultsAfterClosingAreIgnored() {

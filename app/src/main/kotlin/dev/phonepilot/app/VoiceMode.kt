@@ -83,8 +83,20 @@ class VoiceMode(
     /** Why the microphone is off: [paused] by the user, or [held] until listening is possible again. */
     private var paused: Int? = null
     private var held: Int? = null
-    /** Whether this turn began while music played. Then only commands with the app's name count, not the words of a song. */
+    private val beeps = Beeps(context, main)
+    /** A short notice, such as why nothing was done with what the user said. */
+    private var notice: String? = null
+    private var notices = 0
+    /**
+     * Whether Android reported music during this turn. It also does so for a silent web page or a paused game, so this
+     * alone is no reason to leave out what was said. Only after some of it turned out to be no command, probably the
+     * words of a song, the app's name is needed for a while.
+     */
     private var overMusic = false
+    private var overMusicTask = false
+    /** How many things in a row were no command, and when the last one was. */
+    private var lyrics = 0
+    private var lyricsAt = 0L
 
     // Speaking.
     private val waiting = ArrayDeque<Speech>()
@@ -116,8 +128,17 @@ class VoiceMode(
         main.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
+        beeps.restore()
         silence()
         audio.abandonAudioFocusRequest(focus)
+    }
+
+    /** Shows [text] for a moment instead of "Listening". */
+    private fun notice(text: Int) {
+        val mine = ++notices
+        notice = context.getString(text)
+        refresh()
+        main.postDelayed({ if (mine == notices) { notice = null; refresh() } }, NOTICE_MS)
     }
 
     private fun refresh() {
@@ -126,7 +147,7 @@ class VoiceMode(
             partial.isNotEmpty() || unfinished != null -> listOfNotNull(unfinished?.said, partial.ifEmpty { null }).joinToString(" ")
             question != null -> context.getString(if (question is Question.YesNo) R.string.voice_yes_no else R.string.voice_listening)
             busy -> session.state.value.queue.size.let { if (it == 0) activity else context.getString(R.string.voice_todo, it, activity) }
-            else -> context.getString(paused ?: held ?: R.string.voice_listening)
+            else -> notice?.takeIf { paused == null && held == null } ?: context.getString(paused ?: held ?: R.string.voice_listening)
         }
         show(state, text)
     }
@@ -163,6 +184,14 @@ class VoiceMode(
 
     fun taskEnded(state: TaskState, result: String) {
         question?.let(::answered)
+        if (state == TaskState.IGNORED) {
+            if (overMusicTask) {
+                lyrics++
+                lyricsAt = SystemClock.elapsedRealtime()
+            }
+            return notice(R.string.voice_ignored)
+        }
+        if (state == TaskState.DONE || state == TaskState.FAILED) lyrics = 0
         if ((state == TaskState.DONE || state == TaskState.FAILED) && result.isNotBlank()) say(result) else refresh()
     }
 
@@ -216,6 +245,7 @@ class VoiceMode(
         if (speech.question != null || !interruptible()) deafen()
         if (speech.question != null) answerable = true
         said += speech.text
+        beeps.restore()
         refresh()
         val mine = ++mouth
         speak(speech.text) { main.postDelayed({ if (mine == mouth) quiet() }, 300) }
@@ -269,9 +299,10 @@ class VoiceMode(
                 if (!interruptible()) return
             } else if (question == null) {
                 val music = audio.isMusicActive
-                // The beep of the last turn or our own voice may still be ending.
-                if (music && checks < 4) return later(250) { open(checks = checks + 1) }
-                if (music && !duringMusic()) return hold(R.string.voice_music, 1000)
+                if (music && !duringMusic()) {
+                    // The beep of the last turn or our own voice may still be ending.
+                    return if (checks < 4) later(250) { open(checks = checks + 1) } else hold(R.string.voice_music, 1000)
+                }
                 overMusic = music
             }
         } else overMusic = false
@@ -350,6 +381,7 @@ class VoiceMode(
 
             override fun onResults(results: Bundle?) {
                 if (mine != ear) return
+                hushBeep()
                 val text = words(results)
                 hearing = false
                 partial = ""
@@ -369,6 +401,7 @@ class VoiceMode(
 
             override fun onError(error: Int) {
                 if (mine != ear) return
+                hushBeep()
                 hearing = false
                 // The recognizer can give up in the middle of a sentence. What it had understood still counts.
                 val rest = partial
@@ -395,19 +428,27 @@ class VoiceMode(
                 refresh()
             }
 
-            override fun onReadyForSpeech(params: Bundle?) { alive = SystemClock.elapsedRealtime() }
+            override fun onReadyForSpeech(params: Bundle?) {
+                alive = SystemClock.elapsedRealtime()
+                if (mine == ear) hushBeep(400)
+            }
             override fun onBeginningOfSpeech() {
                 alive = SystemClock.elapsedRealtime()
                 if (mine == ear && unfinished != null) finishIn(JOIN_MS * 2)
             }
             override fun onRmsChanged(rms: Float) { alive = SystemClock.elapsedRealtime() }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
+            override fun onEndOfSpeech() { if (mine == ear) hushBeep() }
             override fun onEvent(type: Int, params: Bundle?) = Unit
         })
         alive = begun
         watch(mine)
+        hushBeep()
         engine.startListening(request())
+    }
+
+    private fun hushBeep(ms: Long = 1500) {
+        if (speaking == null) beeps.mute(ms)
     }
 
     private fun request(): Intent {
@@ -516,10 +557,16 @@ class VoiceMode(
             asked != null -> answer(asked, text, over)
             // It was talking and is quiet now; there is nothing else to stop.
             over.isNotEmpty() && VoiceWords.stops(command) -> Unit
-            // Not for the app, or only its name.
-            (named == null && (nameOnly() || music)) || command.isBlank() -> Unit
+            command.isBlank() -> Unit // Only its name.
+            // Never without telling why, or the app seems broken.
+            named == null && nameOnly() -> notice(R.string.voice_say_name)
+            named == null && music && lyrics >= MAX_LYRICS && SystemClock.elapsedRealtime() - lyricsAt < LYRICS_MS -> notice(R.string.voice_say_name)
             busy -> orchestrate(command, started, named != null)
-            else -> session.submitSpoken(command, started, addressed = named != null)
+            else -> {
+                if (named != null || !music || lyrics >= MAX_LYRICS) lyrics = 0
+                overMusicTask = music && named == null
+                session.submitSpoken(command, started, addressed = named != null)
+            }
         }
     }
 
@@ -548,6 +595,10 @@ class VoiceMode(
 
     private companion object {
         const val MAX_UNCLEAR = 3
+        /** After this many things that were no command while music played, the name is needed for [LYRICS_MS]. */
+        const val MAX_LYRICS = 3
+        const val LYRICS_MS = 120_000L
+        const val NOTICE_MS = 3000L
         /** How long to wait for the user to go on before the app speaks. */
         const val POLITE_MS = 2500L
         /** How long the user may pause within a sentence, on top of the recognizer's own limit. */

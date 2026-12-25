@@ -115,7 +115,7 @@
     <string name="do_think">सोच रहा हूँ</string>
     <string name="voice_wait">थोड़ी देर में फिर सुनेगा</string>
     <string name="set_music">गाना चलते समय भी सुनें</string>
-    <string name="set_music_info">गाना या वीडियो चल रहा हो तो नाम से शुरू करें, जैसे \"पायलट, गाना बंद करो\"। अगर सुनने से गाना बार-बार रुकता है तो इसे बंद कर दें।</string>
+    <string name="set_music_info">अगर यह गाने के बोल को कमांड समझे तो नाम से शुरू करें, जैसे \"पायलट, गाना बंद करो\"। अगर सुनने से गाना बार-बार रुकता है तो इसे बंद कर दें।</string>
     <string name="voice_todo">%1$d बाकी · %2$s</string>
     <string name="todo">आगे के काम</string>
     <string name="todo_remove">%1$s हटाएँ</string>
@@ -125,4 +125,6 @@
     <string name="set_interrupt_info">बोलते समय भी सुनता रहता है। अगर यह अपनी ही आवाज़ से रुक जाता हो तो इसे बंद कर दें।</string>
     <string name="do_swipe">स्लाइड कर रहा हूँ</string>
     <string name="do_draw">ड्रॉ कर रहा हूँ</string>
+    <string name="voice_say_name">पहले \"पायलट\" बोलें</string>
+    <string name="voice_ignored">मेरे लिए था? पहले \"पायलट\" बोलें</string>
 </resources>

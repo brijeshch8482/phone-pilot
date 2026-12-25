@@ -231,7 +231,7 @@ object OrchestratorPrompt {
         SAY: <answer> - answer a question that needs nothing from the phone, or say what is running or waiting. One short sentence, in the given language
 
         Rules:
-        - The microphone also hears other people, TV and the user talking to someone else. If it is clearly not a request to a phone assistant, answer IGNORE.
+        - The microphone also hears other people, TV, songs and the user talking to someone else. If it is clearly not a request to a phone assistant, answer IGNORE.
         - Keep the user's own words and language in a task, and add only what is needed to understand it alone, such as a name instead of "him".
         - Doing something else is a new task: ADD, not CHANGE. Use CHANGE only when the user means the running task itself.
         - If the running task should be dropped for another one now, answer STOP and then ADD.

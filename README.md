@@ -4,7 +4,7 @@ Phone Pilot is an Android app that operates your phone for you. Type or speak a 
 
 It runs entirely on the phone, without a computer. The reasoning is done by Claude or ChatGPT through your own subscription; a Claude API key also works.
 
-> **Status:** version 0.6.3, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
+> **Status:** version 0.6.4, an early personal project. It is free for noncommercial use and is not intended for the Play Store.
 >
 > Phone Pilot is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.
 
@@ -97,7 +97,7 @@ The list is also shown in the app, where tasks can be added by typing and remove
 
 **Continuous listening.** Voice mode listens until you pause it or turn it off. It waits only during calls and while the screen is off, and resumes by itself afterwards. Speech is recognized by the phone's own speech service. From Android 13 the app asks it for one long session, and from Android 14 it also asks it to tell Hindi from English. Not every speech service supports this; without it the service ends its turn at every short pause and starts again, and the app joins those parts into one sentence.
 
-**Music and video.** While sound is playing, start with the app's name, for example "Pilot, stop the music". This keeps song lyrics from being treated as commands.
+**Music and video.** Commands work while sound is playing. If the app has taken song lyrics for commands three times, it asks you to start with its name for the next two minutes, for example "Pilot, stop the music".
 
 ### Settings
 
@@ -151,6 +151,7 @@ The app itself enforces these rules, so neither the model nor text on a screen c
 | "Claude is signed out" or "ChatGPT is signed out" | Sign in again from Settings |
 | Phone control turns itself off | Set the app's battery use to Unrestricted and lock the app in the recent apps list |
 | An app's screen can't be read | Turn on **Allow screenshots** in Settings |
+| The button says to start with "Pilot" | Say "Pilot" and then the command, or turn off **Only when I say "Pilot"** in Settings |
 | Voice mode reacts to other conversations | Turn on **Only when I say "Pilot"** |
 | The app stops in the middle of its own sentence | Turn off **Stop talking when I speak** |
 | Music keeps pausing in voice mode | Turn off **Listen while music plays** |
@@ -197,7 +198,7 @@ Building the app requires JDK 17 and the Android SDK.
 
 GitHub Actions runs the unit tests and lint on every push, builds the APKs and tests the app on an Android emulator.
 
-To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.3`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
+To publish a release, open **Actions > Build > Run workflow** on `main`, or push a tag such as `v0.6.4`. All tests run first. Release builds are signed with a different key than the APK on the `apk-download` branch, so uninstall the app before switching between them.
 
 ## License
 

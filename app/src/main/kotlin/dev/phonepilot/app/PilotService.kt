@@ -2,6 +2,7 @@ package dev.phonepilot.app
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Handler
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -39,6 +40,7 @@ class PilotService : AccessibilityService() {
 
     override fun onServiceConnected() {
         shutdown()
+        Beeps(this, Handler(mainLooper)) // Turns the sound on again if the app was killed while it was off.
         val app = pilot
         val overlay = Overlay(this) { app.session.stop() }.also { this.overlay = it }
         val policy = Policy(packageName, { app.settings.blocked }, { app.settings.confirmEverything && !app.voice.value })
