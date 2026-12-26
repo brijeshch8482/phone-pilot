@@ -220,7 +220,7 @@ class AgentRunner(
             )
             ended.failed -> session.event(task.id, "error", ended.text)
             task.spoken && SystemPrompt.isIgnored(ended.text) -> session.event(task.id, "ignored", "")
-            else -> session.event(task.id, "result", ended.text)
+            else -> session.event(task.id, "result", SystemPrompt.answer(ended.text, task.hindi))
         }
         // Old screens slow the model down, and a failed conversation may be broken.
         if (ended == null || ended.failed || running.steps > MAX_STEPS || running.turns >= MAX_TURNS) {
@@ -249,6 +249,22 @@ object SystemPrompt {
     private const val IGNORE = "[IGNORE]"
 
     fun isIgnored(answer: String) = answer.trim().trim('.', '`') == IGNORE
+
+    private const val HIDDEN = "[HIDDEN]"
+    private val hidden = Regex("^(.*?)`*\\[HIDDEN]`*[ \\t:]*([^\\n]*).*$", RegexOption.DOT_MATCHES_ALL)
+
+    /** The answer for the user. For a button that an app hides from services like this one, it is always the same sentence. */
+    fun answer(text: String, hindi: Boolean): String {
+        val (before, rest) = hidden.find(text)?.destructured ?: return text
+        val name = rest.trim().trim('"', '“', '”', '`', '.', '।', '<', '>', ' ').take(60)
+        val notice = when {
+            hindi && name.isEmpty() -> "ऐप ने शायद यह बटन accessibility services से छिपा रखा है। कृपया इसे खुद दबाएँ।"
+            hindi -> "ऐप ने शायद “$name” बटन accessibility services से छिपा रखा है। कृपया इसे खुद दबाएँ।"
+            name.isEmpty() -> "This button may be hidden from accessibility services by the app. Please press it yourself."
+            else -> "The “$name” button may be hidden from accessibility services by the app. Please press it yourself."
+        }
+        return listOf(before.trim(), notice).filter { it.isNotEmpty() }.joinToString(" ")
+    }
 
     /** The message for one task. */
     fun task(task: Task, withEarlier: Boolean): String {
@@ -279,7 +295,7 @@ object SystemPrompt {
         - For a written note, open a notes app, start a new note and use type_text.
         - If something is not visible, scroll or use the app's search before giving up.
         - If a tap reports no change, it may have done nothing. Wait once and look again; without a sign that it worked, do not say it is done.
-        - Some apps protect a button, and then you can't see it. If the rest of the screen is readable but the button the task needs is still missing after you looked for it, stop. Do not tap where it should be. Say that the app may have protected that button, name it, and ask the user to press it themselves.
+        - Some apps protect a button, and then you can't see it. If the rest of the screen is readable but the button the task needs is still missing after you looked for it, stop. Do not tap where it should be. End your answer with $HIDDEN and the name of the button, such as: $HIDDEN Reserve. The app replaces this with an explanation for the user, so do not explain it yourself.
         - If an action fails twice, try a different route or stop and explain.
         - Use ask_user only when a needed detail is missing or several choices fit, such as two contacts with the same name. Keep the question short.
         - Do not ask for permission yourself. The phone asks the user before it sends, buys, deletes, calls or posts, so go ahead and tap.

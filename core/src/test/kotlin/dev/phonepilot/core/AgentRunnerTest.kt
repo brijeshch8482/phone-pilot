@@ -63,6 +63,15 @@ class AgentRunnerTest {
 
     private fun result() = session.state.value.log.last { it.kind == EntryKind.RESULT }.text
 
+    @Test fun aHiddenButtonIsAlwaysExplainedTheSameWay() {
+        val english = "The “Reserve” button may be hidden from accessibility services by the app. Please press it yourself."
+        listOf("[HIDDEN] Reserve", "[HIDDEN] \"Reserve\".", "`[HIDDEN]` Reserve\nSorry.", "[HIDDEN]: Reserve").forEach { assertEquals(english, SystemPrompt.answer(it, hindi = false)) }
+        assertEquals("The shirt is open. $english", SystemPrompt.answer("The shirt is open.\n[HIDDEN] Reserve", hindi = false))
+        assertEquals("ऐप ने शायद “Reserve” बटन accessibility services से छिपा रखा है। कृपया इसे खुद दबाएँ।", SystemPrompt.answer("[HIDDEN] Reserve", hindi = true))
+        assertTrue(SystemPrompt.answer("[HIDDEN]", hindi = false).startsWith("This button may be hidden"))
+        assertEquals("Done, OK", SystemPrompt.answer("Done, OK", hindi = false))
+    }
+
     @Test fun runsATaskAndRemovesTheSecret() {
         assertEquals(TaskState.DONE, finish("अरिजीत songs").state)
         assertEquals("Final True, turn 1, earlier false".replace("false", "False"), result())
